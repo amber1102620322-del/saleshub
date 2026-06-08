@@ -1,0 +1,925 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI营销管理平台 - 单文件交互展示</title>
+  <style>
+    :root {
+      --bg: #f5f7fb;
+      --surface: #ffffff;
+      --surface-soft: #f7f9fd;
+      --border: #d9e0ea;
+      --text: #24324a;
+      --text-soft: #6b768a;
+      --primary: #0d4fae;
+      --primary-dark: #0a4498;
+      --primary-soft: #eaf2ff;
+      --danger: #d84f4f;
+      --warning: #e07f1f;
+      --success: #1f845a;
+      --shadow: 0 6px 18px rgba(17, 24, 39, 0.08);
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-width: 1280px;
+      font-family: "PingFang SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      font-size: 12px;
+    }
+
+    button, input, select, textarea { font: inherit; }
+    button { cursor: pointer; }
+
+    .app-shell {
+      min-height: 100vh;
+      background: var(--bg);
+    }
+
+    .top-nav {
+      position: fixed;
+      inset: 0 0 auto 0;
+      z-index: 30;
+      display: flex;
+      align-items: center;
+      height: 46px;
+      padding: 0 18px;
+      background: linear-gradient(180deg, #0f55b6 0%, #0c4ba4 100%);
+      color: #fff;
+      box-shadow: 0 1px 0 rgba(255, 255, 255, 0.08) inset;
+    }
+
+    .top-brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 170px;
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    .top-brand-logo {
+      width: 20px;
+      height: 20px;
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(255, 255, 255, 0.16);
+      font-size: 12px;
+    }
+
+    .top-menu {
+      display: flex;
+      align-items: stretch;
+      height: 100%;
+      gap: 2px;
+      margin-left: 18px;
+    }
+
+    .top-tab {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      padding: 0 18px;
+      border: 0;
+      background: transparent;
+      color: rgba(255, 255, 255, 0.82);
+      font-weight: 700;
+    }
+
+    .top-tab:hover { color: #fff; background: rgba(255, 255, 255, 0.08); }
+    .top-tab.active { color: #fff; }
+    .top-tab.active::after {
+      content: "";
+      position: absolute;
+      left: 12px;
+      right: 12px;
+      bottom: 0;
+      height: 3px;
+      background: #fff;
+      border-radius: 999px 999px 0 0;
+    }
+
+    .sidebar {
+      position: fixed;
+      inset: 46px auto 0 0;
+      z-index: 20;
+      width: 188px;
+      background: #fff;
+      border-right: 1px solid var(--border);
+    }
+
+    .sidebar-nav {
+      display: grid;
+      gap: 4px;
+      padding: 12px 0;
+    }
+
+    .nav-link {
+      width: 100%;
+      min-height: 40px;
+      padding: 0 16px;
+      border: 0;
+      background: transparent;
+      color: #334155;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      text-align: left;
+    }
+
+    .nav-link:hover { background: #f6f8fc; }
+    .nav-link svg { width: 15px; height: 15px; color: #64748b; }
+
+    .nav-folder {
+      justify-content: space-between;
+      font-weight: 700;
+    }
+
+    .nav-main {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .nav-children { display: grid; }
+
+    .nav-child {
+      position: relative;
+      padding-left: 46px;
+      min-height: 34px;
+      font-weight: 600;
+      color: #526176;
+    }
+
+    .nav-child.active {
+      background: var(--primary-soft);
+      color: var(--primary);
+    }
+
+    .nav-child.active::before {
+      content: "";
+      position: absolute;
+      inset: 0 auto 0 0;
+      width: 3px;
+      background: var(--primary);
+    }
+
+    .main-shell {
+      margin-left: 188px;
+      min-height: 100vh;
+    }
+
+    .sub-topbar {
+      position: fixed;
+      inset: 46px 0 auto 188px;
+      z-index: 15;
+      height: 48px;
+      padding: 0 18px;
+      border-bottom: 1px solid var(--border);
+      background: #f8f9fc;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .breadcrumbs {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--text-soft);
+      font-weight: 600;
+    }
+
+    .crumb.active { color: var(--primary); font-weight: 700; }
+    .crumb-sep { color: #a5afbf; }
+
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .icon-btn, .avatar-btn {
+      width: 30px;
+      height: 30px;
+      border-radius: 999px;
+      border: 0;
+      background: transparent;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: #475569;
+    }
+
+    .icon-btn:hover, .avatar-btn:hover { background: #edf2fa; }
+
+    .avatar-btn {
+      background: linear-gradient(135deg, #214271, #0e5bb6);
+      color: #fff;
+      font-weight: 700;
+    }
+
+    .page-content {
+      padding: 110px 18px 18px;
+    }
+
+    .page-panel {
+      display: none;
+      min-height: calc(100vh - 128px);
+    }
+
+    .page-panel.active { display: block; }
+
+    .lead-page {
+      display: grid;
+      gap: 18px;
+    }
+
+    .card {
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--surface);
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+    }
+
+    .toolbar-card {
+      padding: 12px;
+    }
+
+    .toolbar-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .search-box {
+      position: relative;
+      width: 220px;
+    }
+
+    .search-box input {
+      width: 100%;
+      height: 30px;
+      padding: 0 10px 0 30px;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      background: #fff;
+      outline: none;
+    }
+
+    .search-icon {
+      position: absolute;
+      left: 10px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: #94a3b8;
+      pointer-events: none;
+    }
+
+    .filter-chip {
+      min-height: 30px;
+      padding: 0 12px;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      background: #fff;
+      color: #475569;
+    }
+
+    .toolbar-actions {
+      display: flex;
+      gap: 10px;
+      margin-top: 12px;
+    }
+
+    .primary-btn, .secondary-btn, .danger-btn {
+      min-height: 32px;
+      padding: 0 14px;
+      border-radius: 4px;
+      border: 1px solid transparent;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      font-weight: 700;
+    }
+
+    .primary-btn { background: var(--primary); color: #fff; }
+    .primary-btn:hover { background: var(--primary-dark); }
+    .secondary-btn { background: #fff; color: var(--primary); border-color: #b9cbef; }
+    .secondary-btn:hover { background: var(--primary-soft); }
+    .danger-btn { background: #fff5f5; color: var(--danger); border-color: #f3c1c1; }
+
+    .table-card { overflow: hidden; }
+
+    .table-header {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      background: #fafcff;
+    }
+
+    .table-title { font-size: 14px; font-weight: 700; }
+    .count-tag {
+      min-height: 20px;
+      padding: 0 8px;
+      border-radius: 3px;
+      background: #eef2f8;
+      color: #667085;
+      display: inline-flex;
+      align-items: center;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      background: #fff;
+    }
+
+    th, td {
+      padding: 12px;
+      border-bottom: 1px solid #edf1f5;
+      text-align: left;
+      white-space: nowrap;
+    }
+
+    thead th {
+      background: #f5f7fb;
+      color: #4b5565;
+      font-weight: 700;
+    }
+
+    tbody tr:hover { background: #fbfdff; }
+
+    .row-check { width: 36px; text-align: center; }
+    .row-check input { width: 15px; height: 15px; }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      min-height: 20px;
+      padding: 0 8px;
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: 700;
+    }
+
+    .badge.level-a { background: #fde7e7; color: #cf4d4b; }
+    .badge.level-b { background: #e8eef9; color: #4a6ea9; }
+    .badge.level-c { background: #edf0f4; color: #596579; }
+    .badge.status-following { background: #eaf1ff; color: #3964b6; }
+    .badge.status-ready { background: #eef4ff; color: #516bb1; }
+    .badge.status-closed { background: #fff0eb; color: #d8604d; }
+
+    .cell-stale { color: var(--danger); font-weight: 700; }
+
+    .table-link {
+      border: 0;
+      background: transparent;
+      color: var(--primary);
+      font-weight: 700;
+      padding: 0;
+      margin-right: 12px;
+    }
+
+    .table-link.danger { color: var(--danger); }
+
+    .table-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 14px;
+      background: #fff;
+    }
+
+    .pagination {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .page-btn {
+      width: 26px;
+      height: 26px;
+      border: 1px solid var(--border);
+      background: #fff;
+      color: #475569;
+      border-radius: 3px;
+    }
+
+    .page-btn.active {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+    }
+
+    .empty-card {
+      display: grid;
+      place-items: center;
+      min-height: 320px;
+      border: 1px dashed #cbd5e1;
+      border-radius: 8px;
+      background: linear-gradient(180deg, #ffffff 0%, #f8fbff 100%);
+      color: #64748b;
+      text-align: center;
+    }
+
+    .empty-card h2 {
+      margin: 0 0 12px;
+      color: #1e293b;
+      font-size: 20px;
+    }
+
+    .toast {
+      position: fixed;
+      top: 66px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 50;
+      min-width: 260px;
+      max-width: 460px;
+      padding: 12px 16px;
+      border-radius: 10px;
+      background: #111827;
+      color: #fff;
+      box-shadow: var(--shadow);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    .modal-mask {
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      background: rgba(15, 23, 42, 0.4);
+    }
+
+    .modal-mask.show { display: flex; }
+
+    .modal {
+      width: min(760px, 100%);
+      max-height: 88vh;
+      overflow: auto;
+      border-radius: 12px;
+      background: #fff;
+      box-shadow: 0 24px 64px rgba(15, 23, 42, 0.2);
+    }
+
+    .modal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 16px 18px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .modal-header h3 { margin: 0; font-size: 16px; }
+
+    .modal-body {
+      padding: 18px;
+      display: grid;
+      gap: 16px;
+    }
+
+    .detail-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px 18px;
+    }
+
+    .field {
+      display: grid;
+      gap: 6px;
+    }
+
+    .field.full { grid-column: 1 / -1; }
+    .field-label { color: #64748b; font-weight: 700; }
+    .field-value {
+      min-height: 36px;
+      padding: 9px 12px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: #f8fbff;
+      line-height: 1.6;
+    }
+
+    .modal-footer {
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+      padding: 14px 18px 18px;
+      border-top: 1px solid var(--border);
+    }
+
+    .helper-note {
+      color: #94a3b8;
+      font-size: 11px;
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <div class="top-nav">
+      <div class="top-brand">
+        <span class="top-brand-logo">AI</span>
+        <span>AI营销管理平台</span>
+      </div>
+      <div class="top-menu">
+        <button class="top-tab active" data-top-tab="opportunity">商机转换</button>
+        <button class="top-tab" data-top-tab="order">订单库存管理</button>
+      </div>
+    </div>
+
+    <aside class="sidebar">
+      <nav class="sidebar-nav">
+        <button class="nav-link" data-action="coming-soon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11.5 12 4l9 7.5"></path><path d="M5 10.5V20h14v-9.5"></path></svg>
+          <span>首页</span>
+        </button>
+
+        <div>
+          <button class="nav-link nav-folder" type="button">
+            <span class="nav-main">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7h18"></path><path d="M7 12h10"></path><path d="M10 17h4"></path></svg>
+              <span>线索管理</span>
+            </span>
+            <span>⌄</span>
+          </button>
+          <div class="nav-children">
+            <button class="nav-link nav-child active" data-panel="opportunity">我的线索</button>
+          </div>
+        </div>
+
+        <button class="nav-link" data-action="coming-soon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06A1.65 1.65 0 0 0 15 19.4a1.65 1.65 0 0 0-1 .6 1.65 1.65 0 0 0-.33 1V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-.33-1 1.65 1.65 0 0 0-1-.6 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-.6-1 1.65 1.65 0 0 0-1-.33H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1-.33 1.65 1.65 0 0 0 .6-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06A2 2 0 1 1 7.13 3.8l.06.06A1.65 1.65 0 0 0 9 4.2a1.65 1.65 0 0 0 1-.6 1.65 1.65 0 0 0 .33-1V2a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 .33 1 1.65 1.65 0 0 0 1 .6 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82 1.65 1.65 0 0 0 .6 1 1.65 1.65 0 0 0 1 .33H22a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1 .33 1.65 1.65 0 0 0-.6 1z"></path></svg>
+          <span>权限设置</span>
+        </button>
+      </nav>
+    </aside>
+
+    <div class="main-shell">
+      <header class="sub-topbar">
+        <div class="breadcrumbs" id="breadcrumbs"></div>
+        <div class="top-actions">
+          <button class="icon-btn" data-action="coming-soon" title="消息通知">🔔</button>
+          <button class="avatar-btn" data-action="coming-soon" title="个人中心">陈</button>
+        </div>
+      </header>
+
+      <main class="page-content">
+        <section class="page-panel lead-page active" id="panel-opportunity">
+          <section class="card toolbar-card">
+            <div class="toolbar-row">
+              <label class="search-box">
+                <span class="search-icon">⌕</span>
+                <input id="searchInput" placeholder="搜索姓名/电话/公司" />
+              </label>
+              <select class="filter-chip" id="levelFilter">
+                <option value="">线索等级（全部）</option>
+                <option value="A">A级</option>
+                <option value="B">B级</option>
+                <option value="C">C级</option>
+              </select>
+              <select class="filter-chip" id="statusFilter">
+                <option value="">跟进状态（全部）</option>
+                <option value="following">跟进中</option>
+                <option value="ready">待分配</option>
+                <option value="closed">已流失</option>
+              </select>
+              <button class="filter-chip" type="button">创建时间：近7天</button>
+            </div>
+            <div class="toolbar-actions">
+              <button class="secondary-btn" id="exportBtn">批量导出</button>
+              <button class="primary-btn" id="newLeadBtn">新增线索</button>
+            </div>
+          </section>
+
+          <section class="card table-card">
+            <div class="table-header">
+              <div class="table-title">线索列表</div>
+              <span class="count-tag" id="countTag">共 0 条</span>
+            </div>
+            <div style="overflow:auto; min-height: 320px;">
+              <table>
+                <thead>
+                  <tr>
+                    <th class="row-check"><input type="checkbox" id="checkAll" /></th>
+                    <th>姓名</th>
+                    <th>联系电话</th>
+                    <th>公司名称</th>
+                    <th>线索等级</th>
+                    <th>跟进状态</th>
+                    <th>最后更新</th>
+                    <th>操作</th>
+                  </tr>
+                </thead>
+                <tbody id="leadTableBody"></tbody>
+              </table>
+            </div>
+            <div class="table-footer">
+              <div>每页显示 <strong>10</strong> 条</div>
+              <div class="pagination">
+                <button class="page-btn">‹</button>
+                <button class="page-btn active">1</button>
+                <button class="page-btn">2</button>
+                <button class="page-btn">3</button>
+                <span>...</span>
+                <button class="page-btn">13</button>
+                <button class="page-btn">›</button>
+              </div>
+            </div>
+          </section>
+        </section>
+
+        <section class="page-panel" id="panel-order">
+          <div class="empty-card">
+            <div>
+              <h2>订单库存管理</h2>
+              <div>当前为单文件交互展示占位页，后续可以继续补充订单、库存、出入库等内容。</div>
+              <div class="helper-note" style="margin-top: 10px;">点击顶部导航可以切回“商机转换”页面</div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <div class="modal-mask" id="detailModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="detailTitle">线索详情</h3>
+        <button class="icon-btn" id="closeDetailBtn">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="detail-grid" id="detailGrid"></div>
+      </div>
+      <div class="modal-footer">
+        <button class="secondary-btn" id="closeDetailFooterBtn">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const leads = [
+      {
+        id: 1,
+        name: '张三丰',
+        phone: '138-0000-1111',
+        company: '杭州灵犀科技有限公司',
+        level: 'A',
+        status: 'following',
+        statusText: '跟进中',
+        updatedAt: '2023-10-24 14:30',
+        stale: false,
+        owner: '陈顾问',
+        channel: '企微私域',
+        scenario: '客户正在评估门店数字化营销解决方案，关注转化链路数据沉淀。',
+        remark: '已完成首轮需求沟通，预计下周安排产品演示。'
+      },
+      {
+        id: 2,
+        name: '李四光',
+        phone: '139-1111-2222',
+        company: '上海新域商贸有限公司',
+        level: 'B',
+        status: 'ready',
+        statusText: '待分配',
+        updatedAt: '2023-10-10 09:15',
+        stale: true,
+        owner: '待分配',
+        channel: '官网留资',
+        scenario: '客户需要先确认预算与采购周期，希望快速看到同类案例。',
+        remark: '已由系统自动抓取线索，待销售跟进。'
+      },
+      {
+        id: 3,
+        name: '王五',
+        phone: '137-2222-3333',
+        company: '苏州云禾餐饮管理集团',
+        level: 'C',
+        status: 'closed',
+        statusText: '已流失',
+        updatedAt: '2023-10-23 16:45',
+        stale: false,
+        owner: '陈顾问',
+        channel: '展会获客',
+        scenario: '客户已有内部系统，暂无明确替换计划。',
+        remark: '本季度暂无预算，建议明年再次跟进。'
+      }
+    ];
+
+    const state = {
+      page: 'opportunity',
+      keyword: '',
+      level: '',
+      status: '',
+      selectedIds: new Set(),
+    };
+
+    const topTabs = document.querySelectorAll('[data-top-tab]');
+    const opportunityPanel = document.getElementById('panel-opportunity');
+    const orderPanel = document.getElementById('panel-order');
+    const breadcrumbs = document.getElementById('breadcrumbs');
+    const leadTableBody = document.getElementById('leadTableBody');
+    const countTag = document.getElementById('countTag');
+    const searchInput = document.getElementById('searchInput');
+    const levelFilter = document.getElementById('levelFilter');
+    const statusFilter = document.getElementById('statusFilter');
+    const checkAll = document.getElementById('checkAll');
+    const toast = document.getElementById('toast');
+    const detailModal = document.getElementById('detailModal');
+    const detailGrid = document.getElementById('detailGrid');
+    const detailTitle = document.getElementById('detailTitle');
+
+    function showToast(message) {
+      toast.textContent = message;
+      toast.classList.add('show');
+      clearTimeout(showToast.timer);
+      showToast.timer = setTimeout(() => toast.classList.remove('show'), 1800);
+    }
+
+    function escapeHtml(value) {
+      return String(value)
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;')
+        .replaceAll("'", '&#39;');
+    }
+
+    function filteredLeads() {
+      return leads.filter((item) => {
+        const joined = [item.name, item.phone, item.company].join('');
+        const matchKeyword = !state.keyword || joined.includes(state.keyword);
+        const matchLevel = !state.level || item.level === state.level;
+        const matchStatus = !state.status || item.status === state.status;
+        return matchKeyword && matchLevel && matchStatus;
+      });
+    }
+
+    function updateBreadcrumbs() {
+      if (state.page === 'order') {
+        breadcrumbs.innerHTML = '<span class="crumb active">订单库存管理</span>';
+        return;
+      }
+      breadcrumbs.innerHTML = [
+        '<span class="crumb">商机转换</span>',
+        '<span class="crumb-sep">›</span>',
+        '<span class="crumb active">我的线索</span>'
+      ].join('');
+    }
+
+    function renderTable() {
+      const rows = filteredLeads();
+      countTag.textContent = `共 ${rows.length} 条`;
+      checkAll.checked = rows.length > 0 && rows.every((item) => state.selectedIds.has(item.id));
+
+      if (rows.length === 0) {
+        leadTableBody.innerHTML = '<tr><td colspan="8" style="text-align:center; padding: 48px 12px; color:#94a3b8;">暂无符合条件的数据</td></tr>';
+        return;
+      }
+
+      leadTableBody.innerHTML = rows.map((item) => `
+        <tr>
+          <td class="row-check"><input type="checkbox" class="row-selector" data-id="${item.id}" ${state.selectedIds.has(item.id) ? 'checked' : ''} /></td>
+          <td><strong>${escapeHtml(item.name)}</strong></td>
+          <td>${escapeHtml(item.phone)}</td>
+          <td>${escapeHtml(item.company)}</td>
+          <td><span class="badge level-${item.level.toLowerCase()}">${escapeHtml(item.level)}级</span></td>
+          <td><span class="badge status-${item.status}">${escapeHtml(item.statusText)}</span></td>
+          <td class="${item.stale ? 'cell-stale' : ''}">${escapeHtml(item.updatedAt)}${item.stale ? '（逾期）' : ''}</td>
+          <td>
+            <button class="table-link" data-action="detail" data-id="${item.id}">详情</button>
+            <button class="table-link" data-action="edit" data-id="${item.id}">编辑</button>
+            <button class="table-link danger" data-action="delete" data-id="${item.id}">删除</button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    function renderPage() {
+      const isOpportunity = state.page === 'opportunity';
+      opportunityPanel.classList.toggle('active', isOpportunity);
+      orderPanel.classList.toggle('active', !isOpportunity);
+      document.querySelector('.nav-child').classList.toggle('active', isOpportunity);
+      topTabs.forEach((tab) => tab.classList.toggle('active', tab.dataset.topTab === state.page));
+      updateBreadcrumbs();
+      if (isOpportunity) renderTable();
+    }
+
+    function openDetail(id) {
+      const item = leads.find((lead) => lead.id === id);
+      if (!item) return;
+      detailTitle.textContent = `${item.company} - 线索详情`;
+      detailGrid.innerHTML = `
+        <div class="field"><div class="field-label">联系人</div><div class="field-value">${escapeHtml(item.name)}</div></div>
+        <div class="field"><div class="field-label">联系电话</div><div class="field-value">${escapeHtml(item.phone)}</div></div>
+        <div class="field"><div class="field-label">公司名称</div><div class="field-value">${escapeHtml(item.company)}</div></div>
+        <div class="field"><div class="field-label">负责人</div><div class="field-value">${escapeHtml(item.owner)}</div></div>
+        <div class="field"><div class="field-label">线索等级</div><div class="field-value">${escapeHtml(item.level)}级</div></div>
+        <div class="field"><div class="field-label">当前状态</div><div class="field-value">${escapeHtml(item.statusText)}</div></div>
+        <div class="field"><div class="field-label">获客渠道</div><div class="field-value">${escapeHtml(item.channel)}</div></div>
+        <div class="field"><div class="field-label">最后更新</div><div class="field-value">${escapeHtml(item.updatedAt)}</div></div>
+        <div class="field full"><div class="field-label">需求场景</div><div class="field-value">${escapeHtml(item.scenario)}</div></div>
+        <div class="field full"><div class="field-label">跟进备注</div><div class="field-value">${escapeHtml(item.remark)}</div></div>
+      `;
+      detailModal.classList.add('show');
+    }
+
+    function closeDetail() {
+      detailModal.classList.remove('show');
+    }
+
+    topTabs.forEach((tab) => {
+      tab.addEventListener('click', () => {
+        state.page = tab.dataset.topTab;
+        renderPage();
+      });
+    });
+
+    searchInput.addEventListener('input', (event) => {
+      state.keyword = event.target.value.trim();
+      renderTable();
+    });
+
+    levelFilter.addEventListener('change', (event) => {
+      state.level = event.target.value;
+      renderTable();
+    });
+
+    statusFilter.addEventListener('change', (event) => {
+      state.status = event.target.value;
+      renderTable();
+    });
+
+    checkAll.addEventListener('change', (event) => {
+      const rows = filteredLeads();
+      if (event.target.checked) {
+        rows.forEach((item) => state.selectedIds.add(item.id));
+      } else {
+        rows.forEach((item) => state.selectedIds.delete(item.id));
+      }
+      renderTable();
+    });
+
+    document.body.addEventListener('click', (event) => {
+      const target = event.target.closest('[data-action], .row-selector');
+      if (!target) return;
+
+      if (target.classList.contains('row-selector')) {
+        const id = Number(target.dataset.id);
+        if (target.checked) state.selectedIds.add(id);
+        else state.selectedIds.delete(id);
+        renderTable();
+        return;
+      }
+
+      const { action, id } = target.dataset;
+      if (action === 'detail') {
+        openDetail(Number(id));
+      } else if (action === 'edit') {
+        showToast('演示版已模拟“编辑线索”交互。');
+      } else if (action === 'delete') {
+        showToast('演示版仅展示交互，不会真的删除数据。');
+      } else if (action === 'coming-soon') {
+        showToast('该功能为展示占位，后续可继续补充。');
+      }
+    });
+
+    document.getElementById('exportBtn').addEventListener('click', () => {
+      showToast(`已模拟导出 ${filteredLeads().length} 条线索数据。`);
+    });
+
+    document.getElementById('newLeadBtn').addEventListener('click', () => {
+      showToast('演示版已模拟“新增线索”交互。');
+    });
+
+    document.getElementById('closeDetailBtn').addEventListener('click', closeDetail);
+    document.getElementById('closeDetailFooterBtn').addEventListener('click', closeDetail);
+    detailModal.addEventListener('click', (event) => {
+      if (event.target === detailModal) closeDetail();
+    });
+
+    renderPage();
+  </script>
+</body>
+</html>
