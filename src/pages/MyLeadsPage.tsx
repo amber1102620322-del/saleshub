@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState, type Dispatch, type SetStateAction } from 'react'
-import { AlertTriangle, ChevronLeft, ChevronRight, Download, MoreVertical, RefreshCw, Search } from 'lucide-react'
+import { AlertTriangle, Download } from 'lucide-react'
+import { ListHeaderBar } from '@/components/common/ListHeaderBar'
+import { ListTableFooter } from '@/components/common/ListTableFooter'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { Dialog } from '@/components/common/Dialog'
 import { MARKETING_MY_LEADS_ROUTE, getMarketingLeadDetailRoute, getOpportunityDetailRoute } from '@/constants/routes'
 import { useAppStore } from '@/store/useAppStore'
-import type { FollowStatus, LeadItem, SortField, SortOrder } from '@/types/app'
+import type { LeadItem, SortField, SortOrder } from '@/types/app'
 import { SERVER_NOW, formatServerTimestamp } from '@/utils/date'
 
 const modalProductOptions = ['AngelBox', 'AngelBox Ultra', 'AngelGlass', 'AngelDisplay', 'AngelTablet', 'AngelPhone']
@@ -12,13 +14,6 @@ const modalChannelOptions = ['展会获客', '官网留资', '渠道转介绍', 
 const modalPlatformOptions = ['抖音', '视频号', '小红书', '百度', '线下活动']
 const modalIndustryOptions = ['零售商超', '餐饮连锁', '服饰鞋帽', '医药健康', '3C 数码']
 const modalDataSourceOptions = ['人工录入', '企微会话', '官网表单', '活动导入']
-const modalStatusOptions: Array<{ value: FollowStatus, label: string }> = [
-  { value: 'wechat_added', label: '已加微信' },
-  { value: 'ready_to_contact', label: '准备沟通' },
-  { value: 'following', label: '跟进中' },
-  { value: 'project_established', label: '已立项' },
-  { value: 'closed', label: '关闭跟进' },
-]
 type LeadFormState = {
   name: string
   phone: string
@@ -30,8 +25,6 @@ type LeadFormState = {
   trafficPlatform: string
   acquisitionAccount: string
   owner: string
-  sharedUsers: string[]
-  status: FollowStatus
   industry: string
   scenario: string
   remark: string
@@ -56,8 +49,6 @@ const emptyForm: LeadFormState = {
   trafficPlatform: '',
   acquisitionAccount: '',
   owner: '',
-  sharedUsers: [],
-  status: 'wechat_added',
   industry: '',
   scenario: '',
   remark: '',
@@ -88,7 +79,6 @@ export default function MyLeadsPage() {
   const [pageSize, setPageSize] = useState(10)
   const [selectedIds, setSelectedIds] = useState<number[]>([])
   const [selectAllPages, setSelectAllPages] = useState(false)
-  const [actionMenuOpen, setActionMenuOpen] = useState(false)
   const [loading, setLoading] = useState(true)
   const [pageJumpValue, setPageJumpValue] = useState('')
   const [dialogOpen, setDialogOpen] = useState(false)
@@ -126,17 +116,6 @@ export default function MyLeadsPage() {
     const timer = window.setTimeout(() => setLoading(false), 180)
     return () => window.clearTimeout(timer)
   }, [keyword, page, pageSize, sortField, sortOrder])
-
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      const target = event.target as HTMLElement | null
-      if (!target?.closest('.public-lead-menu')) {
-        setActionMenuOpen(false)
-      }
-    }
-    document.addEventListener('mousedown', handleClickOutside)
-    return () => document.removeEventListener('mousedown', handleClickOutside)
-  }, [])
 
   useEffect(() => {
     setSelectedIds([])
@@ -185,7 +164,6 @@ export default function MyLeadsPage() {
   const allCurrentSelected = currentPageLeads.length > 0 && currentPageLeads.every((item) => selectedIds.includes(item.id))
   const requiredMissing = !/^\d{11}$/.test(formState.phone.trim())
     || !formState.acquisitionChannel
-    || !formState.status
     || !formState.dataSource
 
   useEffect(() => {
@@ -278,16 +256,15 @@ export default function MyLeadsPage() {
         trafficPlatform: formState.trafficPlatform,
         acquisitionAccount: formState.acquisitionAccount.trim(),
         owner: formState.owner,
-        sharedUsers: formState.sharedUsers,
-        status: formState.status,
+        isClosed: editingLead?.isClosed ?? false,
         industry: formState.industry,
         scenario: formState.scenario.trim(),
         remark: formState.remark.trim(),
         rawChatProgress: formState.rawChatProgress.trim(),
         dataSource: formState.dataSource,
         aiSuggestion: editingLead?.aiSuggestion ?? '建议优先确认客户预算和决策人，再结合场景给出针对性方案。',
-        closeReason: formState.status === 'closed' ? (editingLead?.closeReason ?? `当前${itemLabel}已关闭跟进。`) : '',
-        closedAt: formState.status === 'closed' ? (editingLead?.closedAt ?? new Date(SERVER_NOW).toISOString()) : '',
+        closeReason: editingLead?.isClosed ? (editingLead.closeReason ?? `当前${itemLabel}已关闭跟进。`) : '',
+        closedAt: editingLead?.isClosed ? (editingLead.closedAt ?? new Date(SERVER_NOW).toISOString()) : '',
         lastSyncedAt: editingLead?.lastSyncedAt ?? new Date(SERVER_NOW).toISOString(),
         researchStatus: editingLead?.researchStatus ?? 'idle',
         researchRequestedAt: editingLead?.researchRequestedAt ?? '',
@@ -343,62 +320,28 @@ export default function MyLeadsPage() {
 
   return (
     <div className="lead-page">
-      <section className="table-card">
-        <div className="table-card-header public-lead-table-header">
-          <div className="title-row public-lead-title-row">
-            <div className="public-lead-title-main">
-              <h2>{`${itemLabel}列表`}</h2>
-              <span className="count-tag">共 {totalCount} 条</span>
-            </div>
-            <div className="toolbar-actions toolbar-actions-right public-lead-header-actions">
-              <div className="public-lead-menu">
-                <button
-                  type="button"
-                  className="icon-btn"
-                  aria-label="更多操作"
-                  title="更多操作"
-                  onClick={() => setActionMenuOpen((prev) => !prev)}
-                >
-                  <MoreVertical size={16} />
-                </button>
-                {actionMenuOpen && (
-                  <div className="public-lead-menu-panel">
-                    <button type="button" className="dropdown-link" onClick={handleExport} disabled={exporting}>
-                      <Download size={16} />
-                      <span>{exporting ? '处理中...' : '导出当前筛选结果'}</span>
-                    </button>
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-          <div className="toolbar-filters public-lead-filters-inline">
-            <label className="search-box product-filter-field search-box-field">
-              <span>关键词搜索</span>
-              <div className="search-box-input-wrap">
-                <Search size={16} />
-                <input
-                  value={keyword}
-                  onChange={(event) => triggerLoading(() => {
-                    setKeyword(event.target.value)
-                    setPage(1)
-                  })}
-                  placeholder="搜索姓名/电话/公司"
-                />
-              </div>
-            </label>
-            <button
-              type="button"
-              className="icon-btn"
-              onClick={handleToolbarReset}
-              aria-label="一键重置"
-              title="一键重置"
-            >
-              <RefreshCw size={16} />
-            </button>
-          </div>
-        </div>
+      <ListHeaderBar
+        title={myItemsLabel}
+        count={totalCount}
+        keyword={keyword}
+        onKeywordChange={(value) => triggerLoading(() => {
+          setKeyword(value)
+          setPage(1)
+        })}
+        searchPlaceholder="搜索姓名/电话/公司"
+        onReset={handleToolbarReset}
+        menuActions={[
+          {
+            key: 'export',
+            label: exporting ? '处理中...' : '导出当前筛选结果',
+            icon: <Download size={16} />,
+            onClick: handleExport,
+            disabled: exporting,
+          },
+        ]}
+      />
 
+      <section className="table-card">
         {allCurrentSelected && (
           <div className="selection-bar">
             <span>{selectAllPages ? `已选中全部 ${totalCount} 条数据` : `已选中当前页 ${currentPageLeads.length} 条数据`}</span>
@@ -415,6 +358,7 @@ export default function MyLeadsPage() {
                 <th className="checkbox-col">
                   <input className="table-checkbox" type="checkbox" checked={allCurrentSelected} onChange={(event) => handleCheckCurrentPage(event.target.checked)} />
                 </th>
+                <th>线索 ID</th>
                 <th>
                   <button type="button" className={`sort-trigger ${sortField === 'name' ? 'active' : ''}`} onClick={() => toggleSort('name')}>
                     姓名 {sortField === 'name' ? (sortOrder === 'asc' ? '↑' : '↓') : '↕'}
@@ -422,7 +366,6 @@ export default function MyLeadsPage() {
                 </th>
                 <th>联系方式</th>
                 <th>公司名称</th>
-                <th>跟进状态</th>
                 {isDirectorTestView && <th>线索跟进人</th>}
                 {isMarketingMyLeadsPage && <th>线索等级</th>}
                 <th>
@@ -437,10 +380,10 @@ export default function MyLeadsPage() {
               {loading && Array.from({ length: 6 }).map((_, index) => (
                 <tr key={`skeleton-${index}`}>
                   <td className="checkbox-col"><div className="skeleton skeleton-xs" /></td>
+                  <td><div className="skeleton skeleton-sm" /></td>
                   <td><div className="skeleton skeleton-md" /></td>
                   <td><div className="skeleton skeleton-lg" /></td>
                   <td><div className="skeleton skeleton-lg" /></td>
-                  <td><div className="skeleton skeleton-pill" /></td>
                   {isDirectorTestView && <td><div className="skeleton skeleton-md" /></td>}
                   {isMarketingMyLeadsPage && <td><div className="skeleton skeleton-pill" /></td>}
                   <td><div className="skeleton skeleton-lg" /></td>
@@ -468,10 +411,10 @@ export default function MyLeadsPage() {
                       onChange={(event) => handleCheckRow(lead.id, event.target.checked)}
                     />
                   </td>
+                  <td className="cell-strong">XS{`${lead.id}`.padStart(4, '0')}</td>
                   <td className="cell-strong">{lead.name || '未填写'}</td>
                   <td>{lead.phone}</td>
                   <td>{lead.company}</td>
-                  <td><span className={`status-badge status-${lead.status}`}>{getStatusText(lead.status)}</span></td>
                   {isDirectorTestView && <td>{lead.owner || '未分配'}</td>}
                   {isMarketingMyLeadsPage && (
                     <td>
@@ -490,56 +433,19 @@ export default function MyLeadsPage() {
           </table>
         </div>
 
-        <div className="table-footer">
-          <div className="page-size-picker">
-            <span>每页显示</span>
-            <select value={pageSize} onChange={(event) => triggerLoading(() => {
-              setPageSize(Number(event.target.value))
-              setPage(1)
-            })}>
-              <option value={10}>10</option>
-              <option value={20}>20</option>
-              <option value={50}>50</option>
-              <option value={100}>100</option>
-            </select>
-            <span>条</span>
-          </div>
-
-          <div className="pagination-bar">
-            <button type="button" className="page-btn" disabled={safePage <= 1} onClick={() => triggerLoading(() => setPage((value) => Math.max(1, value - 1)))}>
-              <ChevronLeft size={16} />
-            </button>
-
-            {buildPageList(totalPages, safePage).map((item, index) => item === 'ellipsis' ? (
-              <span key={`ellipsis-${index}`} className="page-ellipsis">...</span>
-            ) : (
-              <button key={item} type="button" className={`page-btn ${item === safePage ? 'active' : ''}`} onClick={() => triggerLoading(() => setPage(item))}>
-                {item}
-              </button>
-            ))}
-
-            <button type="button" className="page-btn" disabled={safePage >= totalPages} onClick={() => triggerLoading(() => setPage((value) => Math.min(totalPages, value + 1)))}>
-              <ChevronRight size={16} />
-            </button>
-
-            <label className="page-jump">
-              <span>跳至</span>
-              <input
-                type="number"
-                min={1}
-                max={totalPages}
-                value={pageJumpValue}
-                onChange={(event) => setPageJumpValue(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter') {
-                    handlePageJump(Number(pageJumpValue))
-                  }
-                }}
-              />
-            </label>
-            <button type="button" className="secondary-btn mini-btn" onClick={() => handlePageJump(Number(pageJumpValue))}>GO</button>
-          </div>
-        </div>
+        <ListTableFooter
+          pageSize={pageSize}
+          onPageSizeChange={(nextPageSize) => triggerLoading(() => {
+            setPageSize(nextPageSize)
+            setPage(1)
+          })}
+          currentPage={safePage}
+          totalPages={totalPages}
+          onPageChange={(nextPage) => triggerLoading(() => setPage(nextPage))}
+          pageJumpValue={pageJumpValue}
+          onPageJumpValueChange={setPageJumpValue}
+          onPageJump={handlePageJump}
+        />
       </section>
 
       <Dialog
@@ -602,12 +508,6 @@ export default function MyLeadsPage() {
           <label className="field-block compact">
             <span className="field-label">获客账号</span>
             <input value={formState.acquisitionAccount} onChange={(event) => updateForm(setFormState, setDialogDirty, 'acquisitionAccount', event.target.value)} placeholder="请输入获客账号" />
-          </label>
-          <label className="field-block compact">
-            <span className="field-label required">当前跟进状态</span>
-            <select value={formState.status} onChange={(event) => updateForm(setFormState, setDialogDirty, 'status', event.target.value as FollowStatus)}>
-              {modalStatusOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-            </select>
           </label>
           <label className="field-block compact">
             <span className="field-label">行业分类</span>
@@ -696,37 +596,29 @@ export default function MyLeadsPage() {
         )}
       >
         <div className="confirm-dialog-content">
-          <div className="confirm-dialog-icon">
+          <div className={`confirm-dialog-icon ${confirmDialog?.type === 'delete' ? 'is-danger' : confirmDialog?.type === 'abandon' ? 'is-warning' : 'is-warning'}`.trim()}>
             <AlertTriangle size={28} />
           </div>
-          <div className="confirm-dialog-title">
-            {confirmDialog?.type === 'delete'
-              ? `确定删除此${itemLabel}？`
-              : confirmDialog?.type === 'abandon'
-                ? `确定放弃此${itemLabel}？`
-                : '内容未保存，确定退出？'}
-          </div>
-          <div className="confirm-dialog-copy">
-            {confirmDialog?.type === 'delete'
-              ? `删除后当前${itemLabel}数据将无法找回，请谨慎操作。`
-              : confirmDialog?.type === 'abandon'
-                ? `提交后需销售总监审批，通过后该${itemLabel}将从${myItemsLabel}流入公海。`
-                : '退出后，当前填写的所有内容将被丢弃且无法恢复。'}
+          <div className="confirm-dialog-text">
+            <div className="confirm-dialog-title">
+              {confirmDialog?.type === 'delete'
+                ? `确定删除此${itemLabel}？`
+                : confirmDialog?.type === 'abandon'
+                  ? `确定放弃此${itemLabel}？`
+                  : '内容未保存，确定退出？'}
+            </div>
+            <div className="confirm-dialog-copy">
+              {confirmDialog?.type === 'delete'
+                ? `删除后当前${itemLabel}数据将无法找回，请谨慎操作。`
+                : confirmDialog?.type === 'abandon'
+                  ? `提交后需销售总监审批，通过后该${itemLabel}将从${myItemsLabel}流入公海。`
+                  : '退出后，当前填写的所有内容将被丢弃且无法恢复。'}
+            </div>
           </div>
         </div>
       </Dialog>
     </div>
   )
-}
-
-function getStatusText(status: LeadItem['status']) {
-  return {
-    wechat_added: '已加微信',
-    ready_to_contact: '准备沟通',
-    following: '跟进中',
-    project_established: '已立项',
-    closed: '关闭跟进',
-  }[status]
 }
 
 function updateForm(
@@ -739,21 +631,6 @@ function updateForm(
   setDirty(true)
 }
 
-function buildPageList(totalPages: number, currentPage: number): Array<number | 'ellipsis'> {
-  if (totalPages <= 7) {
-    return Array.from({ length: totalPages }, (_, index) => index + 1)
-  }
-
-  if (currentPage <= 4) {
-    return [1, 2, 3, 4, 5, 'ellipsis', totalPages] as const
-  }
-
-  if (currentPage >= totalPages - 3) {
-    return [1, 'ellipsis', totalPages - 4, totalPages - 3, totalPages - 2, totalPages - 1, totalPages] as const
-  }
-
-  return [1, 'ellipsis', currentPage - 1, currentPage, currentPage + 1, 'ellipsis', totalPages] as const
-}
 
 function isStaleLead(updatedAt: string) {
   const diff = new Date(SERVER_NOW).getTime() - new Date(updatedAt).getTime()
@@ -772,8 +649,6 @@ function downloadLeadExcel(rows: LeadItem[], itemLabel: string) {
     { title: '获客平台', value: (row) => row.trafficPlatform },
     { title: '获客账号', value: (row) => row.acquisitionAccount },
     { title: '对接人', value: (row) => row.owner },
-    { title: '共享人', value: (row) => row.sharedUsers.join('、') },
-    { title: '当前跟进状态', value: (row) => getStatusText(row.status) },
     { title: '行业分类', value: (row) => row.industry },
     { title: '细分需求场景', value: (row) => row.scenario },
     { title: '跟进备注', value: (row) => row.remark },

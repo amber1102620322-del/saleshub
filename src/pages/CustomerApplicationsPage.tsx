@@ -2,7 +2,7 @@ import { useEffect, useMemo } from 'react'
 import { CheckCircle2, XCircle } from 'lucide-react'
 import { useAppStore } from '@/store/useAppStore'
 import { SERVER_NOW, formatServerTimestamp } from '@/utils/date'
-import { getCustomerSalesName, getCustomerStatusText, mapLeadStatusToCustomerStatus } from '@/utils/customer'
+import { getCustomerSalesName } from '@/utils/customer'
 
 export default function CustomerApplicationsPage() {
   const currentUser = useAppStore((state) => state.currentUser)
@@ -102,7 +102,7 @@ export default function CustomerApplicationsPage() {
                         const customer = leads.find((item) => item.id === customerId)
                         return (
                           <div key={`${application.id}-${customerId}`} className="application-lead-chip">
-                            KH{`${customerId}`.padStart(4, '0')} {customer?.company || customer?.name || '客户'} / {customer ? getCustomerSalesName(customer) : '未分配'}
+                            KH{`${customerId}`.padStart(4, '0')} {customer?.company || customer?.name || '客户'} / {customer ? getCustomerSalesName(customer) : '未设置'}
                           </div>
                         )
                       })}
@@ -185,10 +185,9 @@ export default function CustomerApplicationsPage() {
                     <div className="application-leads">
                       {application.customerIds.map((customerId) => {
                         const customer = leads.find((item) => item.id === customerId)
-                        const customerStatus = customer ? getCustomerStatusText(mapLeadStatusToCustomerStatus(customer.status)) : '未知'
                         return (
                           <div key={`${application.id}-${customerId}`} className="application-lead-chip">
-                            KH{`${customerId}`.padStart(4, '0')} {customer?.company || customer?.name || '客户'} / {customerStatus}
+                            KH{`${customerId}`.padStart(4, '0')} {customer?.company || customer?.name || '客户'} / {customer ? getCustomerSalesName(customer) : '未设置'}
                           </div>
                         )
                       })}

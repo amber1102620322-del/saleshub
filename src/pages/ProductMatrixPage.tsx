@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Download, MoreVertical, Plus, RefreshCw } from 'lucide-react'
+import { Download, Plus } from 'lucide-react'
+import { ListHeaderBar } from '@/components/common/ListHeaderBar'
+import { ListTableFooter } from '@/components/common/ListTableFooter'
 import { useNavigate } from 'react-router-dom'
 import { Dialog } from '@/components/common/Dialog'
 import { getProductDetailRoute } from '@/constants/routes'
@@ -12,6 +14,7 @@ import { useAppStore } from '@/store/useAppStore'
 import { defaultUsers } from '@/utils/mock'
 
 const PRODUCT_MATURITY_OPTIONS = ['Beta', '不对外', '开放中'] as const
+const DEFAULT_PAGE_SIZE = 10
 
 interface ProductFormState {
   productLine: string
@@ -97,23 +100,13 @@ export default function ProductMatrixPage() {
   const [keyword, setKeyword] = useState('')
   const [selectedIds, setSelectedIds] = useState<string[]>([])
   const [createDialogOpen, setCreateDialogOpen] = useState(false)
-  const [actionMenuOpen, setActionMenuOpen] = useState(false)
   const [formState, setFormState] = useState<ProductFormState>(emptyProductForm)
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)
+  const [pageJumpValue, setPageJumpValue] = useState('')
 
   useEffect(() => {
     document.title = '产品矩阵 - AI营销管理平台'
-  }, [])
-
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      const target = event.target as HTMLElement | null
-      if (!target?.closest('.public-lead-menu')) {
-        setActionMenuOpen(false)
-      }
-    }
-
-    document.addEventListener('mousedown', handleClickOutside)
-    return () => document.removeEventListener('mousedown', handleClickOutside)
   }, [])
 
   const filteredProducts = useMemo(() => products.filter((item) => {
@@ -136,12 +129,23 @@ export default function ProductMatrixPage() {
       item.description,
     ].some((field) => field.toLowerCase().includes(normalizedKeyword))
   }), [keyword, products])
+  const totalPages = Math.max(1, Math.ceil(filteredProducts.length / pageSize))
+  const safePage = Math.min(page, totalPages)
+  const startIndex = (safePage - 1) * pageSize
+  const currentPageProducts = filteredProducts.slice(startIndex, startIndex + pageSize)
+
+  useEffect(() => {
+    if (page > totalPages) {
+      setPage(totalPages)
+    }
+  }, [page, totalPages])
+
   const productOwnerOptions = useMemo(() => Array.from(new Set([
     ...defaultUsers.map((item) => item.name),
     currentUser?.name || '',
   ].filter(Boolean))), [currentUser?.name])
 
-  const allSelected = filteredProducts.length > 0 && filteredProducts.every((item) => selectedIds.includes(item.id))
+  const allSelected = currentPageProducts.length > 0 && currentPageProducts.every((item) => selectedIds.includes(item.id))
   const formInvalid = !formState.productLine.trim()
     || !formState.moduleName.trim()
     || !formState.formFactor.trim()
@@ -152,10 +156,13 @@ export default function ProductMatrixPage() {
   const handleReset = () => {
     setKeyword('')
     setSelectedIds([])
+    setPage(1)
   }
 
   const handleCheckAll = (checked: boolean) => {
-    setSelectedIds(checked ? filteredProducts.map((item) => item.id) : [])
+    setSelectedIds((prev) => checked
+      ? [...new Set([...prev, ...currentPageProducts.map((item) => item.id)])]
+      : prev.filter((item) => !currentPageProducts.some((product) => product.id === item)))
   }
 
   const handleCheckItem = (productId: string, checked: boolean) => {
@@ -196,6 +203,14 @@ export default function ProductMatrixPage() {
     pushToast('success', `已导出 ${rows.length} 条产品数据。`)
   }
 
+  const handlePageJump = (value: number) => {
+    if (!value || value < 1 || value > totalPages) {
+      pushToast('warning', `请输入 1 到 ${totalPages} 之间的页码。`)
+      return
+    }
+    setPage(value)
+  }
+
   const handleCreateProduct = () => {
     if (formInvalid) {
       pushToast('warning', '请先填写完整的产品核心信息。')
@@ -216,59 +231,22 @@ export default function ProductMatrixPage() {
   return (
     <>
       <div className="lead-page product-matrix-page">
+        <ListHeaderBar
+          title="产品列表"
+          count={filteredProducts.length}
+          keyword={keyword}
+          onKeywordChange={setKeyword}
+          searchPlaceholder="搜索产品 ID/产品线/模块名/平台/CPU/料号"
+          onReset={handleReset}
+          actions={[
+            { key: 'create', label: '新增产品', icon: <Plus size={16} />, onClick: () => setCreateDialogOpen(true), variant: 'primary' },
+          ]}
+          menuActions={[
+            { key: 'export', label: '导出当前筛选结果', icon: <Download size={16} />, onClick: handleExport },
+          ]}
+        />
+
         <section className="table-card">
-          <div className="table-card-header public-lead-table-header">
-            <div className="title-row public-lead-title-row">
-              <div className="public-lead-title-main">
-                <h2>产品列表</h2>
-                <span className="count-tag">共 {filteredProducts.length} 条</span>
-              </div>
-              <div className="toolbar-actions toolbar-actions-right public-lead-header-actions">
-                <button type="button" className="primary-btn toolbar-solid-btn" onClick={() => setCreateDialogOpen(true)}>
-                  <Plus size={16} />
-                  <span>新增产品</span>
-                </button>
-                <div className="public-lead-menu">
-                  <button
-                    type="button"
-                    className="icon-btn"
-                    aria-label="更多操作"
-                    title="更多操作"
-                    onClick={() => setActionMenuOpen((prev) => !prev)}
-                  >
-                    <MoreVertical size={16} />
-                  </button>
-                  {actionMenuOpen && (
-                    <div className="public-lead-menu-panel">
-                      <button type="button" className="dropdown-link" onClick={handleExport}>
-                        <Download size={16} />
-                        <span>导出当前筛选结果</span>
-                      </button>
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-            <div className="toolbar-filters public-lead-filters-inline product-filter-grid">
-              <label className="search-box product-filter-field search-box-field">
-                <span>关键词搜索</span>
-                <div className="search-box-input-wrap">
-                  <input value={keyword} onChange={(event) => setKeyword(event.target.value)} placeholder="搜索产品 ID/产品线/模块名/平台/CPU/料号" />
-                </div>
-              </label>
-
-              <button
-                type="button"
-                className="icon-btn"
-                onClick={handleReset}
-                aria-label="一键重置"
-                title="一键重置"
-              >
-                <RefreshCw size={16} />
-              </button>
-            </div>
-          </div>
-
           <div className="table-scroll">
             <table className="lead-table product-table">
               <thead>
@@ -296,7 +274,7 @@ export default function ProductMatrixPage() {
                   </tr>
                 )}
 
-                {filteredProducts.map((product) => (
+                {currentPageProducts.map((product) => (
                   <tr key={product.id}>
                     <td className="checkbox-col">
                       <input
@@ -322,6 +300,19 @@ export default function ProductMatrixPage() {
               </tbody>
             </table>
           </div>
+          <ListTableFooter
+            pageSize={pageSize}
+            onPageSizeChange={(nextPageSize) => {
+              setPageSize(nextPageSize)
+              setPage(1)
+            }}
+            currentPage={safePage}
+            totalPages={totalPages}
+            onPageChange={setPage}
+            pageJumpValue={pageJumpValue}
+            onPageJumpValueChange={setPageJumpValue}
+            onPageJump={handlePageJump}
+          />
         </section>
       </div>
 

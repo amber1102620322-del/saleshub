@@ -32,6 +32,11 @@ const OPPORTUNITY_APPLICATIONS_KEY = 'ai-marketing-opportunity-applications'
 const PROJECTS_KEY = 'ai-marketing-projects'
 const DIRECTOR_VIEW_KEY = 'ai-marketing-director-view'
 const RESEARCH_DURATION_MS = 4000
+const TOAST_DURATION_MS: Record<ToastType, number> = {
+  success: 2000,
+  warning: 3000,
+  error: 4000,
+}
 
 interface AppState {
   currentUser: CurrentUser | null
@@ -62,7 +67,7 @@ interface AppState {
   rejectLeadClaimApplication: (applicationId: string, reviewerName: string) => void
   assignPublicLeads: (leadIds: number[], assigneeName: string, operatorName: string) => void
   importTargetedLeadsToPublic: (items: TargetedLeadFetchResultItem[]) => { importedCount: number, skippedCount: number }
-  syncLeadsToCustomers: (leadIds: number[], followRecordSelections?: Record<number, string[]>) => { syncedCount: number, skippedCount: number }
+  syncLeadsToCustomers: (leadIds: number[], assigneeName: string, followRecordSelections?: Record<number, string[]>) => { syncedCount: number, skippedCount: number }
   submitCustomerClaimApplications: (customerIds: number[], applicantName: string, applicationReason: string) => { createdCount: number }
   submitCustomerTransferApplications: (customerIds: number[], applicantName: string, assigneeName: string, applicationReason: string) => { createdCount: number }
   submitCustomerAbandonApplications: (customerIds: number[], applicantName: string, applicationReason: string) => { createdCount: number }
@@ -77,6 +82,7 @@ interface AppState {
     solutionName: string
     ownerName: string
     applicantName: string
+    businessProgress: string
     selectedFollowRecordIds: string[]
     stage: OpportunityItem['stage']
     unitPrice?: number
@@ -239,7 +245,7 @@ function readStoredCustomerLeadIds(leads: LeadItem[]) {
   try {
     const raw = localStorage.getItem(CUSTOMER_LEAD_IDS_KEY)
     const defaultIds = leads
-      .filter((item) => item.status === 'project_established')
+      .filter((item) => item.customerBelongStatus === 'assigned' || !!item.customerOwnerName)
       .map((item) => item.id)
     if (!raw) {
       persistCustomerLeadIds(defaultIds)
@@ -253,7 +259,7 @@ function readStoredCustomerLeadIds(leads: LeadItem[]) {
     return nextIds
   } catch {
     const defaultIds = leads
-      .filter((item) => item.status === 'project_established')
+      .filter((item) => item.customerBelongStatus === 'assigned' || !!item.customerOwnerName)
       .map((item) => item.id)
     persistCustomerLeadIds(defaultIds)
     return defaultIds
@@ -273,6 +279,7 @@ function readStoredOpportunities(leads: LeadItem[], customerLeadIds: number[]) {
       ...item,
       solutionName: item.solutionName || item.productName,
       productName: item.solutionName || item.productName,
+      businessProgress: item.businessProgress || '',
     }))
     const reconciled = reconcileOpportunities(parsed, leads, customerLeadIds)
     persistOpportunities(reconciled)
@@ -309,8 +316,8 @@ function getServerNow() {
 }
 
 function hydrateLead(item: LeadItem): LeadItem {
-  const customerOwnerName = item.customerOwnerName ?? (item.status === 'project_established' && item.owner ? item.owner : '')
-  const customerBelongStatus = item.customerBelongStatus ?? (customerOwnerName ? 'assigned' : 'unassigned')
+  const customerOwnerName = item.customerOwnerName ?? ''
+  const customerBelongStatus = item.customerBelongStatus ?? (customerOwnerName ? 'assigned' : undefined)
   const customerPendingApplicantName = item.customerPendingApplicantName ?? ''
 
   if (
@@ -335,6 +342,7 @@ function hydrateLead(item: LeadItem): LeadItem {
     customerOwnerName,
     customerBelongStatus,
     customerPendingApplicantName,
+    isClosed: item.isClosed ?? !!item.closedAt,
     wechatId: item.wechatId ?? '',
     researchStatus: item.researchStatus ?? 'idle',
     researchRequestedAt: item.researchRequestedAt ?? '',
@@ -396,7 +404,25 @@ function readStoredLeads() {
       ...mockLeads.filter((item) => !existingIds.has(item.id)),
       ...parsed,
     ]
-    const reconciled = reconcileLeads(merged)
+    const mockById = new Map(mockLeads.map((item) => [item.id, item]))
+    const mergedWithMockRecords = merged.map((item) => {
+      const mock = mockById.get(item.id)
+      if (!mock) {
+        return item
+      }
+
+      const existingRecordIds = new Set((item.followRecords || []).map((record) => record.id))
+      const extraRecords = (mock.followRecords || []).filter((record) => !existingRecordIds.has(record.id))
+      if (extraRecords.length === 0) {
+        return item
+      }
+
+      return {
+        ...item,
+        followRecords: [...extraRecords, ...(item.followRecords || [])],
+      }
+    })
+    const reconciled = reconcileLeads(mergedWithMockRecords)
     persistLeads(reconciled)
     return reconciled
   } catch {
@@ -407,10 +433,10 @@ function readStoredLeads() {
 }
 
 function normalizeLeadPayload(payload: Omit<LeadItem, 'id' | 'createdAt' | 'updatedAt'>) {
-  const closedAt = payload.status === 'closed' ? (payload.closedAt || getServerNow()) : ''
+  const closedAt = payload.isClosed ? (payload.closedAt || getServerNow()) : ''
   return {
     ...payload,
-    closeReason: payload.status === 'closed' ? payload.closeReason : '',
+    closeReason: payload.isClosed ? payload.closeReason : '',
     closedAt,
   }
 }
@@ -613,8 +639,9 @@ export const useAppStore = create<AppState>((set) => {
         const next = { ...item, ...patch }
         return {
           ...next,
-          closeReason: next.status === 'closed' ? next.closeReason : '',
-          closedAt: next.status === 'closed' ? (next.closedAt || getServerNow()) : '',
+          isClosed: next.isClosed ?? !!next.closedAt,
+          closeReason: next.isClosed ? next.closeReason : '',
+          closedAt: next.isClosed ? (next.closedAt || getServerNow()) : '',
           updatedAt: getServerNow(),
         }
       })
@@ -790,8 +817,6 @@ export const useAppStore = create<AppState>((set) => {
           return {
             ...lead,
             owner: applicantName,
-            sharedUsers: [],
-            status: lead.status === 'wechat_added' || lead.status === 'ready_to_contact' ? 'following' : lead.status,
             updatedAt: now,
           } satisfies LeadItem
         })
@@ -841,8 +866,6 @@ export const useAppStore = create<AppState>((set) => {
           return {
             ...lead,
             owner: '',
-            sharedUsers: [],
-            status: 'ready_to_contact' as const,
             updatedAt: reviewedAt,
           } satisfies LeadItem
         }
@@ -850,7 +873,6 @@ export const useAppStore = create<AppState>((set) => {
         return {
           ...lead,
           owner: target.applicantName,
-          status: lead.status === 'wechat_added' || lead.status === 'ready_to_contact' ? 'following' : lead.status,
           updatedAt: reviewedAt,
         } satisfies LeadItem
       })
@@ -879,7 +901,6 @@ export const useAppStore = create<AppState>((set) => {
         return {
           ...lead,
           owner: assigneeName,
-          status: lead.status === 'wechat_added' || lead.status === 'ready_to_contact' ? 'following' : lead.status,
           updatedAt: now,
         } satisfies LeadItem
       })
@@ -911,8 +932,7 @@ export const useAppStore = create<AppState>((set) => {
             wechatId: '',
             company: item.company,
             owner: '',
-            sharedUsers: [],
-            status: 'ready_to_contact',
+            isClosed: false,
             createdAt: now,
             updatedAt: now,
             firstContactDate: '',
@@ -952,11 +972,15 @@ export const useAppStore = create<AppState>((set) => {
 
       return { importedCount, skippedCount }
     },
-    syncLeadsToCustomers: (leadIds, followRecordSelections) => {
+    syncLeadsToCustomers: (leadIds, assigneeName, followRecordSelections) => {
       let syncedCount = 0
       let skippedCount = 0
 
       set((state) => {
+        const nextAssigneeName = assigneeName.trim()
+        if (!nextAssigneeName) {
+          return state
+        }
         const existing = new Set(state.customerLeadIds)
         const validLeadIds = new Set(state.leads.map((item) => item.id))
         const nextIds = [...state.customerLeadIds]
@@ -986,8 +1010,8 @@ export const useAppStore = create<AppState>((set) => {
 
         const leads = state.leads.map((item) => targetIds.has(item.id) ? {
           ...item,
-          customerOwnerName: '',
-          customerBelongStatus: 'unassigned',
+          customerOwnerName: nextAssigneeName,
+          customerBelongStatus: 'assigned',
           customerPendingApplicantName: '',
           customerImportedFollowRecordIds: importedFollowRecordIdsByLeadId[item.id] || [],
           updatedAt: now,
@@ -1012,7 +1036,7 @@ export const useAppStore = create<AppState>((set) => {
 
         customerIds.forEach((customerId) => {
           const customer = state.leads.find((item) => item.id === customerId)
-          const alreadyAssigned = customer?.customerBelongStatus === 'assigned'
+          const alreadyAssigned = !!customer?.customerOwnerName
 
           if (!customerIdSet.has(customerId) || alreadyAssigned) {
             return
@@ -1079,7 +1103,7 @@ export const useAppStore = create<AppState>((set) => {
         customerIds.forEach((customerId) => {
           const duplicated = state.customerApplications.some((item) => item.kind === 'transfer' && item.status === 'pending' && item.customerIds.includes(customerId))
           const customer = state.leads.find((item) => item.id === customerId)
-          const canTransfer = customer?.customerBelongStatus === 'assigned' && customer.customerOwnerName === applicantName && applicantName !== assigneeName
+          const canTransfer = !!customer && customer.customerOwnerName === applicantName && applicantName !== assigneeName
 
           if (!customerIdSet.has(customerId) || duplicated || !canTransfer) {
             return
@@ -1110,7 +1134,7 @@ export const useAppStore = create<AppState>((set) => {
         customerIds.forEach((customerId) => {
           const duplicated = state.customerApplications.some((item) => item.kind === 'abandon' && item.status === 'pending' && item.customerIds.includes(customerId))
           const customer = state.leads.find((item) => item.id === customerId)
-          const canAbandon = customer?.customerBelongStatus === 'assigned' && customer.customerOwnerName === applicantName
+          const canAbandon = !!customer && customer.customerOwnerName === applicantName
 
           if (!customerIdSet.has(customerId) || duplicated || !canAbandon) {
             return
@@ -1137,53 +1161,79 @@ export const useAppStore = create<AppState>((set) => {
       }
 
       const reviewedAt = new Date().toISOString()
-      const customerApplications = state.customerApplications.map((item) => item.id === applicationId ? ({
-        ...item,
-        status: 'approved',
-        reviewedAt,
-        reviewerName,
-        assignedTo: item.assignedTo || item.applicantName,
-      } satisfies CustomerClaimApplicationItem) : item)
-      const leads = state.leads.map((lead) => target.customerIds.includes(lead.id) ? (
+      const targetIdSet = new Set(target.customerIds)
+      const approvedAssigneeName = target.assignedTo || target.applicantName
+      const customerApplications = state.customerApplications.map((item) => {
+        if (item.id === applicationId) {
+          return {
+            ...item,
+            status: 'approved',
+            reviewedAt,
+            reviewerName,
+            assignedTo: approvedAssigneeName,
+          } satisfies CustomerClaimApplicationItem
+        }
+
+        if (target.kind === 'abandon' && item.status === 'pending' && item.customerIds.some((id) => targetIdSet.has(id))) {
+          return {
+            ...item,
+            status: 'rejected',
+            reviewedAt,
+            reviewerName,
+          } satisfies CustomerClaimApplicationItem
+        }
+
+        return item
+      })
+      const customerLeadIds = target.kind === 'abandon'
+        ? state.customerLeadIds.filter((id) => !targetIdSet.has(id))
+        : state.customerLeadIds
+      const leads = state.leads.map((lead) => targetIdSet.has(lead.id) ? (
         target.kind === 'abandon'
           ? {
               ...lead,
               customerOwnerName: '',
-              customerBelongStatus: 'unassigned',
+              customerBelongStatus: undefined,
               customerPendingApplicantName: '',
+              customerImportedFollowRecordIds: undefined,
+              followRecords: lead.followRecords.filter((record) => record.title !== '新增客户商机' && !record.id.startsWith('manual-biz-')),
               updatedAt: reviewedAt,
             } satisfies LeadItem
           : {
               ...lead,
-              customerOwnerName: target.assignedTo || target.applicantName,
+              customerOwnerName: approvedAssigneeName,
               customerBelongStatus: 'assigned',
               customerPendingApplicantName: '',
               updatedAt: reviewedAt,
             } satisfies LeadItem
       ) : lead)
-      const opportunities = state.opportunities.map((item) => (
-        target.customerIds.includes(item.customerId)
-          ? (
-              target.kind === 'abandon'
-                ? {
-                    ...item,
-                    ownerName: target.applicantName,
-                    pendingOwnerName: '',
-                    updatedAt: reviewedAt,
-                  } satisfies OpportunityItem
-                : {
-                    ...item,
-                    ownerName: target.assignedTo || target.applicantName,
-                    updatedAt: reviewedAt,
-                  } satisfies OpportunityItem
-            )
-          : item
-      ))
+      const opportunities = target.kind === 'abandon'
+        ? state.opportunities.filter((item) => !targetIdSet.has(item.customerId))
+        : state.opportunities.map((item) => (
+            targetIdSet.has(item.customerId)
+              ? {
+                  ...item,
+                  ownerName: approvedAssigneeName,
+                  pendingOwnerName: '',
+                  updatedAt: reviewedAt,
+                } satisfies OpportunityItem
+              : item
+          ))
+      const opportunityIdSet = new Set(opportunities.map((item) => item.id))
+      const opportunityApplications = target.kind === 'abandon'
+        ? state.opportunityApplications.filter((item) => item.opportunityIds.every((id) => opportunityIdSet.has(id)))
+        : state.opportunityApplications
+      const projects = target.kind === 'abandon'
+        ? state.projects.filter((item) => !targetIdSet.has(item.customerId))
+        : state.projects
 
       persistCustomerApplications(customerApplications)
+      persistCustomerLeadIds(customerLeadIds)
       persistLeads(leads)
       persistOpportunities(opportunities)
-      return { customerApplications, leads, opportunities }
+      persistOpportunityApplications(opportunityApplications)
+      persistProjects(projects)
+      return { customerApplications, customerLeadIds, leads, opportunities, opportunityApplications, projects }
     }),
     rejectCustomerClaimApplication: (applicationId, reviewerName) => set((state) => {
       const target = state.customerApplications.find((item) => item.id === applicationId)
@@ -1278,10 +1328,9 @@ export const useAppStore = create<AppState>((set) => {
         const leads = state.leads.map((lead) => targetIds.has(lead.id) ? ({
           ...lead,
           customerOwnerName: '',
-          customerBelongStatus: 'unassigned',
+          customerBelongStatus: undefined,
           customerPendingApplicantName: '',
           customerImportedFollowRecordIds: undefined,
-          status: lead.status === 'project_established' ? 'following' : lead.status,
           followRecords: lead.followRecords.filter((record) => record.title !== '新增客户商机' && !record.id.startsWith('manual-biz-')),
           updatedAt: new Date().toISOString(),
         } satisfies LeadItem) : lead)
@@ -1847,7 +1896,7 @@ export const useAppStore = create<AppState>((set) => {
           id: `${Date.now()}-${Math.random().toString(16).slice(2)}`,
           type,
           message,
-          duration: duration ?? (type === 'error' ? 5000 : 3000),
+          duration: duration ?? TOAST_DURATION_MS[type],
         },
       ],
     })),

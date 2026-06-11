@@ -1,7 +1,5 @@
 import type { CustomerBelongStatus, FollowRecord, LeadItem } from '@/types/app'
 
-export type CustomerStatus = 'potential' | 'intention' | 'cooperation' | 'lost'
-
 export type CustomerOpportunity = {
   id: string
   name: string
@@ -20,29 +18,18 @@ export type CustomerProject = {
   updatedAt: string
 }
 
-export const customerStatusOptions: Array<{ value: CustomerStatus, label: string }> = [
-  { value: 'potential', label: '潜在客户' },
-  { value: 'intention', label: '意向客户' },
-  { value: 'cooperation', label: '合作客户' },
-  { value: 'lost', label: '流失客户' },
-]
-
 export const customerBelongStatusOptions: Array<{ value: CustomerBelongStatus, label: string }> = [
   { value: 'unassigned', label: '未分配' },
   { value: 'pending', label: '待审批' },
   { value: 'assigned', label: '已归属' },
 ]
 
-export function getCustomerStatusText(status: CustomerStatus) {
-  return customerStatusOptions.find((item) => item.value === status)?.label ?? '潜在客户'
-}
-
 export function getCustomerBelongStatusText(status: CustomerBelongStatus | undefined) {
   return customerBelongStatusOptions.find((item) => item.value === status)?.label ?? '未分配'
 }
 
 export function getCustomerSalesName(lead: LeadItem) {
-  return lead.customerOwnerName || '未分配'
+  return lead.customerOwnerName || '未设置'
 }
 
 export function getCustomerVisibleFollowRecords(lead: LeadItem) {
@@ -54,48 +41,31 @@ export function getCustomerVisibleFollowRecords(lead: LeadItem) {
   return lead.followRecords.filter((record) => importedIdSet.has(record.id))
 }
 
-export function mapLeadStatusToCustomerStatus(status: LeadItem['status']): CustomerStatus {
-  const statusMap: Record<LeadItem['status'], CustomerStatus> = {
-    wechat_added: 'potential',
-    ready_to_contact: 'potential',
-    following: 'intention',
-    project_established: 'cooperation',
-    closed: 'lost',
-  }
-  return statusMap[status]
-}
-
-export function mapCustomerStatusToLeadStatus(status: CustomerStatus): LeadItem['status'] {
-  const statusMap: Record<CustomerStatus, LeadItem['status']> = {
-    potential: 'ready_to_contact',
-    intention: 'following',
-    cooperation: 'project_established',
-    lost: 'closed',
-  }
-  return statusMap[status]
-}
-
 export function buildCustomerOpportunities(lead: LeadItem): CustomerOpportunity[] {
   const baseName = lead.company || lead.name || `客户${lead.id}`
   const fallbackOwner = lead.customerOwnerName || lead.owner || '待分配'
-  const status = mapLeadStatusToCustomerStatus(lead.status)
+  const primaryStage = lead.isClosed
+    ? '已暂停'
+    : lead.followRecords.length >= 4
+      ? '商务评估'
+      : '需求确认'
 
   const items: CustomerOpportunity[] = [
     {
       id: `biz-${lead.id}-1`,
       name: `${baseName}门店数字化升级`,
-      stage: status === 'cooperation' ? '签约中' : status === 'lost' ? '已暂停' : '方案沟通',
-      amount: status === 'cooperation' ? '28万元' : '12万元',
+      stage: primaryStage,
+      amount: lead.followRecords.length >= 4 ? '28万元' : '12万元',
       owner: fallbackOwner,
       updatedAt: lead.updatedAt,
     },
   ]
 
-  if (status !== 'lost') {
+  if (!lead.isClosed) {
     items.push({
       id: `biz-${lead.id}-2`,
       name: `${baseName}私域获客优化`,
-      stage: status === 'potential' ? '需求收集中' : '商务评估',
+      stage: lead.followRecords.length >= 2 ? '方案沟通' : '需求收集中',
       amount: '8万元',
       owner: fallbackOwner,
       updatedAt: lead.updatedAt,
@@ -110,7 +80,7 @@ export function getCustomerOpportunityCount(lead: LeadItem) {
 }
 
 export function buildCustomerProjects(lead: LeadItem): CustomerProject[] {
-  if (mapLeadStatusToCustomerStatus(lead.status) !== 'cooperation') {
+  if (lead.isClosed || lead.followRecords.length < 3) {
     return []
   }
 
@@ -149,7 +119,7 @@ export function buildCooperationHistory(lead: LeadItem) {
     id: `customer-created-${lead.id}`,
     title: '客户建档',
     time: lead.createdAt,
-    description: `${lead.company || lead.name || '客户'}已进入客户池，由${lead.customerOwnerName || lead.owner || '系统'}负责跟进。`,
+    description: `${lead.company || lead.name || '客户'}已完成建档，由${lead.customerOwnerName || lead.owner || '系统'}负责跟进。`,
   }
 
   return [createdRecord, ...records]

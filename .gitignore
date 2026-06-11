@@ -12,6 +12,11 @@ dist
 dist-ssr
 *.local
 
+# Local toolchains / caches
+.pnpm/
+.tools/
+.node/
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

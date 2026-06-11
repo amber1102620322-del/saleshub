@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Building2, QrCode, RefreshCw, ShieldCheck, ShieldX } from 'lucide-react'
+import { Building2, RefreshCw, ShieldCheck, ShieldX } from 'lucide-react'
 import { OPPORTUNITY_MY_ROUTE } from '@/constants/routes'
 import { useAppStore } from '@/store/useAppStore'
 
@@ -30,12 +30,6 @@ export default function LoginPage() {
   useEffect(() => {
     document.title = '登录 - AI营销管理平台'
   }, [])
-
-  useEffect(() => {
-    if (isLoggedIn) {
-      navigate(OPPORTUNITY_MY_ROUTE, { replace: true })
-    }
-  }, [isLoggedIn, navigate])
 
   const qrPattern = useMemo(() => buildQrPattern(qrVersion), [qrVersion])
 
@@ -112,19 +106,10 @@ export default function LoginPage() {
       <div className="login-decoration login-decoration-right" />
 
       <div className="login-shell login-shell-qr">
-        <div className="login-brand-bar">
-          <div className="brand-logo brand-logo-large brand-logo-square">AI</div>
-          <div className="login-brand-copy">
-            <div className="login-brand-title">AI营销管理平台</div>
-            <div className="login-brand-subtitle">智能营销线索协同工作台</div>
-          </div>
-        </div>
-
         <section className="login-card login-qr-card">
           <div className="login-card-header">
-            <div className="login-card-label">扫码登录</div>
-            <h2>欢迎进入 AI 营销管理平台</h2>
-            <p>请使用企业钉钉 APP 扫码登录，自动同步企业组织架构</p>
+            <h2>扫码登录</h2>
+            <p>请使用钉钉移动端扫描二维码</p>
           </div>
 
           <div className="login-qr-panel">
@@ -153,10 +138,6 @@ export default function LoginPage() {
                 <RefreshCw size={14} className={isRefreshing ? 'rotating' : ''} />
                 <span>{isRefreshing ? '二维码刷新中...' : `${countdown}s 后自动刷新二维码`}</span>
               </div>
-              <div className="login-qr-tip">
-                <QrCode size={14} />
-                <span>扫码成功后将自动校验企业身份并进入商机管理</span>
-              </div>
             </div>
           </div>
 
@@ -168,7 +149,7 @@ export default function LoginPage() {
               <div className="login-status-title">{phase === 'idle' ? '等待扫码' : loginStatusText}</div>
               <div className="login-status-desc">
                 {phase === 'idle'
-                  ? '扫描二维码后将自动同步企业组织架构并匹配系统权限。'
+                  ? '扫描二维码后自动同步企业用户名进入AI 营销系统'
                   : '系统正在校验钉钉企业身份并匹配当前账号权限，请稍候。'}
               </div>
             </div>
@@ -186,8 +167,6 @@ export default function LoginPage() {
             <button type="button" className="login-demo-btn" onClick={() => setException('none')}>恢复正常</button>
             <button type="button" className="login-demo-btn" onClick={() => triggerException('expired')}>二维码超时</button>
             <button type="button" className="login-demo-btn" onClick={() => triggerException('not_in_org')}>未加入企业</button>
-            <button type="button" className="login-demo-btn" onClick={() => triggerException('no_permission')}>权限未开通</button>
-            <button type="button" className="login-demo-btn" onClick={() => triggerException('disabled')}>账号禁用</button>
             <button type="button" className="login-demo-btn primary" onClick={handleRefreshFromMask}>立即刷新</button>
           </div>
         </section>

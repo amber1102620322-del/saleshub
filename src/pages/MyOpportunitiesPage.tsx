@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { Dispatch, SetStateAction } from 'react'
-import { Download, MoreVertical, Plus, RefreshCw, Search } from 'lucide-react'
+import { Download, Plus } from 'lucide-react'
+import { ListHeaderBar } from '@/components/common/ListHeaderBar'
+import { ListTableFooter } from '@/components/common/ListTableFooter'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { Dialog } from '@/components/common/Dialog'
 import { getOpportunityDetailRoute } from '@/constants/routes'
@@ -10,6 +12,8 @@ import type { OpportunityStage } from '@/types/app'
 import { SERVER_NOW, formatServerTimestamp } from '@/utils/date'
 import { getCustomerVisibleFollowRecords } from '@/utils/customer'
 import { getOpportunitySolutionName, opportunityStageOptions } from '@/utils/opportunity'
+
+const DEFAULT_PAGE_SIZE = 10
 
 export default function MyOpportunitiesPage() {
   const navigate = useNavigate()
@@ -28,9 +32,14 @@ export default function MyOpportunitiesPage() {
   const [selectedSolutionId, setSelectedSolutionId] = useState('')
   const [ownerName, setOwnerName] = useState(currentUser?.name || '')
   const [stage, setStage] = useState<OpportunityStage>('requirements_confirmation')
+  const [businessProgress, setBusinessProgress] = useState('')
   const [selectedFollowRecordIds, setSelectedFollowRecordIds] = useState<string[]>([])
+  const [opportunityName, setOpportunityName] = useState('')
+  const [opportunityNameEdited, setOpportunityNameEdited] = useState(false)
   const [createConfirmOpen, setCreateConfirmOpen] = useState(false)
-  const [actionMenuOpen, setActionMenuOpen] = useState(false)
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)
+  const [pageJumpValue, setPageJumpValue] = useState('')
 
   useEffect(() => {
     document.title = '我的商机 - AI营销管理平台'
@@ -63,7 +72,7 @@ export default function MyOpportunitiesPage() {
     () => selectedSolution ? getSolutionProducts(selectedSolution) : [],
     [selectedSolution],
   )
-  const opportunityName = useMemo(
+  const generatedOpportunityName = useMemo(
     () => buildOpportunityName(selectedCustomer?.company || selectedCustomer?.name || '', selectedSolution?.name || ''),
     [selectedCustomer, selectedSolution],
   )
@@ -88,13 +97,26 @@ export default function MyOpportunitiesPage() {
     }),
     [currentUser?.name, isDirectorTestView, keyword, opportunities],
   )
+  const totalPages = Math.max(1, Math.ceil(rows.length / pageSize))
+  const safePage = Math.min(page, totalPages)
+  const startIndex = (safePage - 1) * pageSize
+  const currentPageRows = rows.slice(startIndex, startIndex + pageSize)
+
+  useEffect(() => {
+    if (page > totalPages) {
+      setPage(totalPages)
+    }
+  }, [page, totalPages])
 
   const resetCreateForm = () => {
     setCustomerId('')
     setSelectedSolutionId('')
     setOwnerName(currentUser?.name || '')
     setStage('requirements_confirmation')
+    setBusinessProgress('')
     setSelectedFollowRecordIds([])
+    setOpportunityName('')
+    setOpportunityNameEdited(false)
   }
 
   const applyCustomerPreset = (nextCustomerId: string) => {
@@ -102,7 +124,10 @@ export default function MyOpportunitiesPage() {
     setCustomerId(nextCustomerId)
     setSelectedSolutionId('')
     setOwnerName(currentUser?.name || nextCustomer?.customerOwnerName || '')
+    setBusinessProgress('')
     setSelectedFollowRecordIds(nextCustomer ? getCustomerVisibleFollowRecords(nextCustomer).map((item) => item.id) : [])
+    setOpportunityName('')
+    setOpportunityNameEdited(false)
   }
 
   const openCreateDialog = (presetCustomerId = '') => {
@@ -121,6 +146,13 @@ export default function MyOpportunitiesPage() {
     navigate(location.pathname, { replace: true, state: null })
   }, [customers, location.pathname, location.state, navigate])
 
+  useEffect(() => {
+    if (opportunityNameEdited) {
+      return
+    }
+    setOpportunityName(generatedOpportunityName)
+  }, [generatedOpportunityName, opportunityNameEdited])
+
   const validateCreateForm = () => {
     if (!selectedCustomer) {
       pushToast('warning', '请先选择公司名称。')
@@ -128,6 +160,10 @@ export default function MyOpportunitiesPage() {
     }
     if (!selectedSolution) {
       pushToast('warning', '请先选择关联解决方案。')
+      return false
+    }
+    if (!opportunityName.trim()) {
+      pushToast('warning', '请先填写商机名称。')
       return false
     }
     if (!ownerName.trim()) {
@@ -145,18 +181,22 @@ export default function MyOpportunitiesPage() {
   }
 
   const submitCreateOpportunity = () => {
-    if (!selectedCustomer || !selectedSolution || !ownerName.trim()) {
+    if (!selectedCustomer || !selectedSolution || !opportunityName.trim() || !ownerName.trim()) {
       setCreateConfirmOpen(false)
+      if (!opportunityName.trim()) {
+        pushToast('warning', '请先填写商机名称。')
+      }
       return
     }
 
     const result = createOpportunity({
       customerId: selectedCustomer.id,
-      opportunityName,
+      opportunityName: opportunityName.trim(),
       solutionId: selectedSolution.id,
       solutionName: selectedSolution.name.trim(),
       ownerName: ownerName.trim(),
       applicantName: currentUser?.name || '当前用户',
+      businessProgress: businessProgress.trim(),
       selectedFollowRecordIds,
       stage,
       expectedDealDate: buildExpectedDealDate(),
@@ -210,73 +250,34 @@ export default function MyOpportunitiesPage() {
     pushToast('success', `已导出 ${rows.length} 条商机数据。`)
   }
 
+  const handlePageJump = (value: number) => {
+    if (!value || value < 1 || value > totalPages) {
+      pushToast('warning', `请输入 1 到 ${totalPages} 之间的页码。`)
+      return
+    }
+    setPage(value)
+  }
+
 
   return (
     <div className="lead-page">
-      <section className="toolbar-card">
-        <div className="table-card-header public-lead-table-header">
-          <div className="title-row public-lead-title-row">
-            <div className="public-lead-title-main">
-              <h2>我的商机</h2>
-              <span className="count-tag">共 {rows.length} 条</span>
-            </div>
-            <div className="toolbar-actions toolbar-actions-right public-lead-header-actions">
-              <button type="button" className="primary-btn toolbar-solid-btn" onClick={() => openCreateDialog()}>
-                <Plus size={16} />
-                <span>新增商机</span>
-              </button>
-              <div className="public-lead-menu">
-                <button
-                  type="button"
-                  className="icon-btn"
-                  aria-label="更多操作"
-                  title="更多操作"
-                  onClick={() => setActionMenuOpen((prev) => !prev)}
-                >
-                  <MoreVertical size={16} />
-                </button>
-                {actionMenuOpen && (
-                  <div className="public-lead-menu-panel">
-                    <button
-                      type="button"
-                      className="dropdown-link"
-                      onClick={() => {
-                        setActionMenuOpen(false)
-                        handleExport()
-                      }}
-                    >
-                      <Download size={16} />
-                      <span>批量导出</span>
-                    </button>
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-          <div className="toolbar-filters public-lead-filters-inline">
-            <label className="search-box product-filter-field search-box-field">
-              <span>关键词搜索</span>
-              <div className="search-box-input-wrap">
-                <Search size={16} />
-                <input
-                  value={keyword}
-                  onChange={(event) => setKeyword(event.target.value)}
-                  placeholder="搜索商机名称/客户名称/解决方案"
-                />
-              </div>
-            </label>
-            <button
-              type="button"
-              className="icon-btn"
-              onClick={() => setKeyword('')}
-              aria-label="一键重置"
-              title="一键重置"
-            >
-              <RefreshCw size={16} />
-            </button>
-          </div>
-        </div>
-      </section>
+      <ListHeaderBar
+        title="我的商机"
+        count={rows.length}
+        keyword={keyword}
+        onKeywordChange={setKeyword}
+        searchPlaceholder="搜索商机名称/客户名称/解决方案"
+        onReset={() => {
+          setKeyword('')
+          setPage(1)
+        }}
+        actions={[
+          { key: 'create', label: '新增商机', icon: <Plus size={16} />, onClick: () => openCreateDialog(), variant: 'primary' },
+        ]}
+        menuActions={[
+          { key: 'export', label: '批量导出', icon: <Download size={16} />, onClick: handleExport },
+        ]}
+      />
 
       <section className="table-card">
         <div className="table-scroll">
@@ -303,7 +304,7 @@ export default function MyOpportunitiesPage() {
                 </tr>
               )}
 
-              {rows.map((item) => (
+              {currentPageRows.map((item) => (
                 <tr key={item.id}>
                   <td>{getOpportunityDisplayId(item.id)}</td>
                   <td className="cell-strong">{item.opportunityName}</td>
@@ -319,6 +320,19 @@ export default function MyOpportunitiesPage() {
             </tbody>
           </table>
         </div>
+        <ListTableFooter
+          pageSize={pageSize}
+          onPageSizeChange={(nextPageSize) => {
+            setPageSize(nextPageSize)
+            setPage(1)
+          }}
+          currentPage={safePage}
+          totalPages={totalPages}
+          onPageChange={setPage}
+          pageJumpValue={pageJumpValue}
+          onPageJumpValueChange={setPageJumpValue}
+          onPageJump={handlePageJump}
+        />
       </section>
 
       <Dialog
@@ -338,9 +352,6 @@ export default function MyOpportunitiesPage() {
         )}
       >
         <div className="dialog-form-stack">
-          <div className="dialog-intro-card">
-            从客户管理里已创建的客户中引用信息新建商机。公司名称、关联解决方案、商机负责人必填，解决方案会自动带入组合产品，创建后会直接归属到所选负责人名下。
-          </div>
           <label className="field-block compact">
             <span className="field-label required">公司名称</span>
             <select value={customerId} onChange={(event) => {
@@ -360,7 +371,7 @@ export default function MyOpportunitiesPage() {
             <div className="dialog-intro-card">
               客户联系人：{selectedCustomer.name || '未填写'} / {selectedCustomer.phone || '未填写'}
               <br />
-              当前客户销售：{selectedCustomer.customerOwnerName || '未分配'}
+              当前客户销售：{selectedCustomer.customerOwnerName || '未设置'}
             </div>
           )}
 
@@ -379,6 +390,18 @@ export default function MyOpportunitiesPage() {
                 </option>
               ))}
             </select>
+          </label>
+          <label className="field-block compact">
+            <span className="field-label required">商机名称</span>
+            <input
+              value={opportunityName}
+              onChange={(event) => {
+                const nextValue = event.target.value
+                setOpportunityName(nextValue)
+                setOpportunityNameEdited(nextValue.trim() !== generatedOpportunityName.trim())
+              }}
+              placeholder="请填写商机名称"
+            />
           </label>
           <div className="field-block full-span">
             <span className="field-label">组合产品</span>
@@ -404,6 +427,15 @@ export default function MyOpportunitiesPage() {
                 <option key={option.value} value={option.value}>{option.label}</option>
               ))}
             </select>
+          </label>
+          <label className="field-block full-span">
+            <span className="field-label">商机进展</span>
+            <textarea
+              value={businessProgress}
+              onChange={(event) => setBusinessProgress(event.target.value)}
+              rows={4}
+              placeholder="请填写当前商机进展说明"
+            />
           </label>
           {selectedCustomer && (
             <div className="opportunity-follow-picker">

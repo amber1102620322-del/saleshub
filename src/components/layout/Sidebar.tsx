@@ -7,6 +7,7 @@ import {
   MARKETING_MY_LEADS_ROUTE,
   MARKETING_PUBLIC_LEADS_ROUTE,
   OPPORTUNITY_CONVERSION_ROUTE,
+  OPPORTUNITY_LIST_ROUTE,
   OPPORTUNITY_MY_ROUTE,
   ORDER_INVENTORY_FCST_FORECAST_ROUTE,
   ORDER_INVENTORY_FCST_ROUTE,
@@ -101,7 +102,7 @@ export function Sidebar({ currentRole: _currentRole, isDirectorView }: SidebarPr
 
               <div className="nav-children">
                 <Link to={MARKETING_CUSTOMER_LIST_ROUTE} className={`nav-link nav-child ${isMarketingCustomerListActive ? 'is-active' : ''}`}>
-                  <span>客户公海</span>
+                  <span>客户列表</span>
                 </Link>
                 <Link to={MARKETING_MY_CUSTOMERS_ROUTE} className={`nav-link nav-child ${isMarketingMyCustomerActive ? 'is-active' : ''}`}>
                   <span>我的客户</span>
@@ -179,6 +180,9 @@ export function Sidebar({ currentRole: _currentRole, isDirectorView }: SidebarPr
             </button>
 
             <div className="nav-children">
+              <Link to={OPPORTUNITY_LIST_ROUTE} className={`nav-link nav-child ${location.pathname.startsWith(OPPORTUNITY_LIST_ROUTE) ? 'is-active' : ''}`}>
+                <span>商机列表</span>
+              </Link>
               <Link to={OPPORTUNITY_MY_ROUTE} className={`nav-link nav-child ${location.pathname.startsWith(OPPORTUNITY_MY_ROUTE) || location.pathname.startsWith(OPPORTUNITY_CONVERSION_ROUTE) || location.pathname.startsWith('/my-leads') ? 'is-active' : ''}`}>
                 <span>我的商机</span>
               </Link>

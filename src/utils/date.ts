@@ -72,6 +72,9 @@ function isSameDay(left: Date, right: Date) {
 
 export function formatServerTimestamp(value: string | Date, now = SERVER_NOW) {
   const date = value instanceof Date ? value : new Date(value)
+  if (Number.isNaN(date.getTime())) {
+    return typeof value === 'string' ? value : ''
+  }
   const year = date.getFullYear()
   const month = `${date.getMonth() + 1}`.padStart(2, '0')
   const day = `${date.getDate()}`.padStart(2, '0')

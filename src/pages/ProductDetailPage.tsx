@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ArrowLeft, Pencil } from 'lucide-react'
 import { useNavigate, useParams } from 'react-router-dom'
+import { DetailChangeRecords } from '@/components/common/DetailChangeRecords'
 import { Dialog } from '@/components/common/Dialog'
 import { PRODUCT_MATRIX_ROUTE } from '@/constants/routes'
 import { persistProductRecords, readStoredProductRecords, type ProductRecord } from '@/data/productMatrix'
@@ -206,34 +207,22 @@ export default function ProductDetailPage() {
                   ))}
                 </div>
               ) : (
-                <div className="product-change-list">
-                  {changeRecords.map((item) => (
-                    <article key={item.id} className="product-change-item">
-                      <div className="product-change-grid">
-                        <div className="product-change-field">
-                          <span>创建人</span>
-                          <strong>{item.createdBy}</strong>
-                        </div>
-                        <div className="product-change-field">
-                          <span>创建时间</span>
-                          <strong>{item.createdAt}</strong>
-                        </div>
-                        <div className="product-change-field">
-                          <span>变更人</span>
-                          <strong>{item.changedBy}</strong>
-                        </div>
-                        <div className="product-change-field">
-                          <span>变更时间</span>
-                          <strong>{item.changedAt}</strong>
-                        </div>
-                        <div className="product-change-field product-change-field-full">
-                          <span>变更内容</span>
-                          <strong>{item.content}</strong>
-                        </div>
-                      </div>
-                    </article>
-                  ))}
-                </div>
+                <DetailChangeRecords
+                  embedded
+                  records={changeRecords.map((item) => ({
+                    id: item.id,
+                    source: item.changedBy.includes('系统') ? 'system' : 'manual',
+                    title: item.changedBy,
+                    time: item.changedAt,
+                    content: item.content,
+                    meta: [
+                      { label: '创建人', value: item.createdBy },
+                      { label: '创建时间', value: item.createdAt },
+                      { label: '变更人', value: item.changedBy },
+                      { label: '变更时间', value: item.changedAt },
+                    ],
+                  }))}
+                />
               )}
             </section>
           </div>

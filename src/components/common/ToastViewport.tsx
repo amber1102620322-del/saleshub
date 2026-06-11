@@ -12,7 +12,11 @@ function ToastCard({ item }: { item: ToastItem }) {
   }, [dismissToast, item.duration, item.id])
 
   return (
-    <div className={`toast toast-${item.type}`}>
+    <div
+      className={`toast toast-${item.type}`}
+      role={item.type === 'error' ? 'alert' : 'status'}
+      aria-live={item.type === 'error' ? 'assertive' : 'polite'}
+    >
       <div className="toast-main">
         {item.type === 'success' && <CheckCircle2 size={18} />}
         {item.type === 'error' && <AlertCircle size={18} />}
@@ -30,7 +34,7 @@ export function ToastViewport() {
   const toasts = useAppStore((state) => state.toasts)
 
   return (
-    <div className="toast-viewport">
+    <div className="toast-viewport" aria-live="polite" aria-atomic="true">
       {toasts.map((item) => <ToastCard key={item.id} item={item} />)}
     </div>
   )

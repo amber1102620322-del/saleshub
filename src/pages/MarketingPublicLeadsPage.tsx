@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
-import { AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, Download, MoreVertical, Plus, RefreshCw, Search, Send, Trash2, Upload } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Download, Plus, Send, Trash2, Upload } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { Dialog } from '@/components/common/Dialog'
+import { ListHeaderBar } from '@/components/common/ListHeaderBar'
+import { ListTableFooter } from '@/components/common/ListTableFooter'
 import { getMarketingLeadDetailRoute } from '@/constants/routes'
 import { useAppStore } from '@/store/useAppStore'
-import type { FollowStatus, LeadItem } from '@/types/app'
+import type { LeadItem } from '@/types/app'
 import { formatServerTimestamp, SERVER_NOW } from '@/utils/date'
 import { buildMockResearchReport, defaultUsers } from '@/utils/mock'
 
@@ -32,7 +34,6 @@ type PublicLeadCreateFormState = {
   acquisitionPlatform: string
   acquisitionAccount: string
   marketOwner: string
-  status: '' | FollowStatus
   industry: string
   scenario: string
   remark: string
@@ -56,13 +57,6 @@ type RecognizedLeadDraft = PublicLeadCreateFormState & {
 
 const STORAGE_KEY = 'marketing-public-leads-filters'
 const DEFAULT_PAGE_SIZE = 10
-const createStatusOptions: Array<{ value: FollowStatus, label: string }> = [
-  { value: 'wechat_added', label: '已加微信' },
-  { value: 'ready_to_contact', label: '准备沟通' },
-  { value: 'following', label: '跟进中' },
-  { value: 'project_established', label: '已立项' },
-  { value: 'closed', label: '关闭跟进' },
-]
 const baseAcquisitionPlatformOptions = ['展会获客', '官网留资', '渠道转介绍', '企微私域', '销售自拓']
 const baseAcquisitionAccountOptions = ['孙勤佳IP获客', '产品测评号', '品牌直播间', '老客户转介绍', '企业官网']
 const baseIndustryCreateOptions = ['零售商超', '餐饮连锁', '服饰鞋帽', '医药健康', '3C 数码']
@@ -74,7 +68,6 @@ const emptyCreateForm: PublicLeadCreateFormState = {
   acquisitionPlatform: '',
   acquisitionAccount: '',
   marketOwner: '',
-  status: '',
   industry: '',
   scenario: '',
   remark: '',
@@ -94,13 +87,6 @@ function readFilters(): PublicLeadFilterState {
   } catch {
     return getDefaultFilters()
   }
-}
-
-function getStatusLabel(status: LeadItem['status']) {
-  if (status === 'following') return '跟进中'
-  if (status === 'project_established') return '已转化'
-  if (status === 'closed') return '已关闭'
-  return '待跟进'
 }
 
 function isOlderThanSevenDays(dateText: string) {
@@ -126,7 +112,6 @@ export default function MarketingPublicLeadsPage() {
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)
   const [pageJumpValue, setPageJumpValue] = useState('')
-  const [actionMenuOpen, setActionMenuOpen] = useState(false)
   const [claimConfirm, setClaimConfirm] = useState<ClaimConfirmState>({ open: false, leadIds: [], mode: 'batch' })
   const [assignDialog, setAssignDialog] = useState<AssignDialogState>({ open: false, leadIds: [] })
   const [deleteConfirm, setDeleteConfirm] = useState<DeleteLeadConfirmState>({ open: false, lead: null })
@@ -149,18 +134,6 @@ export default function MarketingPublicLeadsPage() {
     document.title = '线索公海 - AI营销管理平台'
     const nextFilters = readFilters()
     setFilters(nextFilters)
-  }, [])
-
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      const target = event.target as HTMLElement | null
-      if (!target?.closest('.public-lead-menu')) {
-        setActionMenuOpen(false)
-      }
-    }
-
-    document.addEventListener('mousedown', handleClickOutside)
-    return () => document.removeEventListener('mousedown', handleClickOutside)
   }, [])
 
   useEffect(() => {
@@ -220,7 +193,6 @@ export default function MarketingPublicLeadsPage() {
 
   const handleReset = () => {
     setFilters(getDefaultFilters())
-    setActionMenuOpen(false)
   }
 
   const handlePageJump = (value: number) => {
@@ -282,8 +254,7 @@ export default function MarketingPublicLeadsPage() {
           wechatId: form.wechatId.trim(),
           company: form.company.trim() || '未填写公司',
           owner: form.marketOwner.trim(),
-          sharedUsers: [],
-          status: form.status || 'ready_to_contact',
+          isClosed: false,
           firstContactDate: '',
           productType: '',
           acquisitionChannel: form.acquisitionPlatform.trim(),
@@ -295,8 +266,8 @@ export default function MarketingPublicLeadsPage() {
           rawChatProgress: '',
           dataSource,
           aiSuggestion: '建议优先确认客户决策链路、预算范围与落地时间，再针对场景输出解决方案。',
-          closeReason: (form.status || 'ready_to_contact') === 'closed' ? '新建线索时已标记为关闭跟进。' : '',
-          closedAt: (form.status || 'ready_to_contact') === 'closed' ? now : '',
+          closeReason: '',
+          closedAt: '',
           lastSyncedAt: now,
           researchStatus: 'completed' as const,
           researchRequestedAt: now,
@@ -518,7 +489,6 @@ export default function MarketingPublicLeadsPage() {
       { title: '获客渠道', value: (row) => row.acquisitionChannel || '' },
       { title: '行业分类', value: (row) => row.industry || '' },
       { title: '创建时间', value: (row) => formatServerTimestamp(row.createdAt, SERVER_NOW) },
-      { title: '跟进状态', value: (row) => getStatusLabel(row.status) },
     ]
 
     const html = `
@@ -539,7 +509,6 @@ export default function MarketingPublicLeadsPage() {
     link.download = `线索公海筛选结果_${Date.now()}.xls`
     link.click()
     URL.revokeObjectURL(url)
-    setActionMenuOpen(false)
 
     pushToast('success', `已导出 ${rows.length} 条线索公海。`)
   }
@@ -558,70 +527,28 @@ export default function MarketingPublicLeadsPage() {
 
   return (
     <div className="lead-page">
-      <section className="table-card">
-        <div className="table-card-header public-lead-table-header">
-          <div className="title-row public-lead-title-row">
-            <div className="public-lead-title-main">
-              <h2>线索公海</h2>
-              <button type="button" className="count-tag count-tag-action" onClick={toggleDirectorTestView}>
-                当前用户：{currentUser?.name || '未登录'} {isDirectorTestView ? '· 销售总监视角' : '· 点击切换销售总监视角'}
-              </button>
-              <span className="count-tag">共 {visibleLeads.length} 条</span>
-            </div>
-            <div className="toolbar-actions toolbar-actions-right public-lead-header-actions">
-              <button type="button" className="primary-btn toolbar-solid-btn" onClick={openCreateDialog}>
-                <Plus size={16} />
-                <span>新增线索</span>
-              </button>
-              <button type="button" className="primary-btn toolbar-solid-btn" onClick={handleBatchClaim}>
-                <Send size={16} />
-                <span>{isDirectorTestView ? '批量指派' : '批量领取'}</span>
-              </button>
-              <div className="public-lead-menu">
-                <button
-                  type="button"
-                  className="icon-btn"
-                  aria-label="更多操作"
-                  title="更多操作"
-                  onClick={() => setActionMenuOpen((prev) => !prev)}
-                >
-                  <MoreVertical size={16} />
-                </button>
-                {actionMenuOpen && (
-                  <div className="public-lead-menu-panel">
-                    <button type="button" className="dropdown-link" onClick={handleExport}>
-                      <Download size={16} />
-                      <span>导出当前筛选结果</span>
-                    </button>
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-          <div className="toolbar-filters public-lead-filters-inline">
-            <label className="search-box product-filter-field search-box-field">
-              <span>关键词搜索</span>
-              <div className="search-box-input-wrap">
-                <Search size={16} />
-                <input
-                  value={filters.keyword}
-                  onChange={(event) => setFilters((prev) => ({ ...prev, keyword: event.target.value }))}
-                  placeholder="搜索公司名称 / 联系人 / 手机号"
-                />
-              </div>
-            </label>
-            <button
-              type="button"
-              className="icon-btn"
-              onClick={handleReset}
-              aria-label="一键重置"
-              title="一键重置"
-            >
-              <RefreshCw size={16} />
-            </button>
-          </div>
-        </div>
+      <ListHeaderBar
+        title="线索公海"
+        count={visibleLeads.length}
+        titleAddon={(
+          <button type="button" className="count-tag count-tag-action" onClick={toggleDirectorTestView}>
+            当前用户：{currentUser?.name || '未登录'} {isDirectorTestView ? '· 销售总监视角' : '· 点击切换销售总监视角'}
+          </button>
+        )}
+        keyword={filters.keyword}
+        onKeywordChange={(value) => setFilters((prev) => ({ ...prev, keyword: value }))}
+        searchPlaceholder="搜索公司名称 / 联系人 / 手机号"
+        onReset={handleReset}
+        actions={[
+          { key: 'create', label: '新增线索', icon: <Plus size={16} />, onClick: openCreateDialog, variant: 'primary' },
+          { key: 'batch', label: isDirectorTestView ? '批量指派' : '批量领取', icon: <Send size={16} />, onClick: handleBatchClaim, variant: 'primary' },
+        ]}
+        menuActions={[
+          { key: 'export', label: '导出当前筛选结果', icon: <Download size={16} />, onClick: handleExport },
+        ]}
+      />
 
+      <section className="table-card">
         <div className="table-scroll">
           <table className="lead-table">
             <thead>
@@ -688,66 +615,19 @@ export default function MarketingPublicLeadsPage() {
           </table>
         </div>
 
-        <div className="table-footer">
-          <div className="page-size-picker">
-            <span>每页显示</span>
-            <select value={pageSize} onChange={(event) => {
-              setPageSize(Number(event.target.value))
-              setPage(1)
-            }}>
-              <option value={10}>10</option>
-              <option value={20}>20</option>
-              <option value={50}>50</option>
-              <option value={100}>100</option>
-            </select>
-            <span>条</span>
-          </div>
-          <div className="pagination-bar">
-            <button
-              type="button"
-              className="page-btn"
-              disabled={safePage <= 1}
-              onClick={() => setPage((value) => Math.max(1, value - 1))}
-              aria-label="上一页"
-              title="上一页"
-            >
-              <ChevronLeft size={16} />
-            </button>
-            {buildPageList(totalPages, safePage).map((item, index) => item === 'ellipsis' ? (
-              <span key={`ellipsis-${index}`} className="page-ellipsis">...</span>
-            ) : (
-              <button key={item} type="button" className={`page-btn ${item === safePage ? 'active' : ''}`} onClick={() => setPage(item)}>
-                {item}
-              </button>
-            ))}
-            <button
-              type="button"
-              className="page-btn"
-              disabled={safePage >= totalPages}
-              onClick={() => setPage((value) => Math.min(totalPages, value + 1))}
-              aria-label="下一页"
-              title="下一页"
-            >
-              <ChevronRight size={16} />
-            </button>
-            <label className="page-jump">
-              <span>跳至</span>
-              <input
-                type="number"
-                min={1}
-                max={totalPages}
-                value={pageJumpValue}
-                onChange={(event) => setPageJumpValue(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter') {
-                    handlePageJump(Number(pageJumpValue))
-                  }
-                }}
-              />
-            </label>
-            <button type="button" className="secondary-btn mini-btn" onClick={() => handlePageJump(Number(pageJumpValue))}>GO</button>
-          </div>
-        </div>
+        <ListTableFooter
+          pageSize={pageSize}
+          onPageSizeChange={(nextPageSize) => {
+            setPageSize(nextPageSize)
+            setPage(1)
+          }}
+          currentPage={safePage}
+          totalPages={totalPages}
+          onPageChange={setPage}
+          pageJumpValue={pageJumpValue}
+          onPageJumpValueChange={setPageJumpValue}
+          onPageJump={handlePageJump}
+        />
       </section>
 
       <Dialog
@@ -764,13 +644,15 @@ export default function MarketingPublicLeadsPage() {
         )}
       >
         <div className="confirm-dialog-content">
-          <div className="confirm-dialog-icon">
+          <div className="confirm-dialog-icon is-danger">
             <AlertTriangle size={28} />
           </div>
-          <div className="confirm-dialog-title">确定删除此线索？</div>
-          <div className="confirm-dialog-copy">
-            删除后当前线索数据将无法找回，请谨慎操作。
-            {deleteConfirm.open && deleteConfirm.lead ? ` 线索：${deleteConfirm.lead.company || deleteConfirm.lead.name || `#${deleteConfirm.lead.id}`}` : ''}
+          <div className="confirm-dialog-text">
+            <div className="confirm-dialog-title">确定删除此线索？</div>
+            <div className="confirm-dialog-copy">
+              删除后当前线索数据将无法找回，请谨慎操作。
+              {deleteConfirm.open && deleteConfirm.lead ? ` 线索：${deleteConfirm.lead.company || deleteConfirm.lead.name || `#${deleteConfirm.lead.id}`}` : ''}
+            </div>
           </div>
         </div>
       </Dialog>
@@ -844,15 +726,6 @@ export default function MarketingPublicLeadsPage() {
                   <option value="">未指定</option>
                   {marketOwnerOptions.map((option) => (
                     <option key={option} value={option}>{option}</option>
-                  ))}
-                </select>
-              </label>
-              <label className="field-block compact">
-                <span className="field-label">当前跟进状态</span>
-                <select value={createForm.status} onChange={(event) => updateCreateForm('status', event.target.value as '' | FollowStatus)}>
-                  <option value="">未设置</option>
-                  {createStatusOptions.map((option) => (
-                    <option key={option.value} value={option.value}>{option.label}</option>
                   ))}
                 </select>
               </label>
@@ -998,15 +871,6 @@ export default function MarketingPublicLeadsPage() {
                             ))}
                           </select>
                         </label>
-                        <label className="field-block compact">
-                          <span className="field-label">当前跟进状态</span>
-                          <select value={draft.status} onChange={(event) => updateRecognizedLead(draft.id, 'status', event.target.value as '' | FollowStatus)}>
-                            <option value="">未设置</option>
-                            {createStatusOptions.map((option) => (
-                              <option key={`${draft.id}-${option.value}`} value={option.value}>{option.label}</option>
-                            ))}
-                          </select>
-                        </label>
                         <label className="field-block compact full-span">
                           <span className="field-label">细分需求场景</span>
                           <textarea value={draft.scenario} onChange={(event) => updateRecognizedLead(draft.id, 'scenario', event.target.value)} rows={3} placeholder="请输入细分需求场景" />
@@ -1050,11 +914,13 @@ export default function MarketingPublicLeadsPage() {
         )}
       >
         <div className="confirm-dialog-content">
-          <div className="confirm-dialog-icon">
+          <div className="confirm-dialog-icon is-warning">
             <AlertTriangle size={28} />
           </div>
-          <div className="confirm-dialog-title">内容未保存，确定退出？</div>
-          <div className="confirm-dialog-copy">退出后，当前填写的所有内容将被丢弃且无法恢复。</div>
+          <div className="confirm-dialog-text">
+            <div className="confirm-dialog-title">内容未保存，确定退出？</div>
+            <div className="confirm-dialog-copy">退出后，当前填写的所有内容将被丢弃且无法恢复。</div>
+          </div>
         </div>
       </Dialog>
 
@@ -1073,24 +939,26 @@ export default function MarketingPublicLeadsPage() {
         )}
       >
         <div className="confirm-dialog-content">
-          <span className="confirm-dialog-icon claim-confirm-icon" aria-hidden="true">
+          <span className="confirm-dialog-icon is-success claim-confirm-icon" aria-hidden="true">
             <CheckCircle2 size={28} />
           </span>
-          <strong className="confirm-dialog-title">
-            {claimConfirm.mode === 'single' ? '确认直接领取线索' : '确认批量直接领取线索'}
-          </strong>
-          <div className="confirm-dialog-copy">
-            <p>
+          <div className="confirm-dialog-text">
+            <strong className="confirm-dialog-title">
+              {claimConfirm.mode === 'single' ? '确认直接领取线索' : '确认批量直接领取线索'}
+            </strong>
+            <div className="confirm-dialog-copy">
+              <p>
+                {claimConfirm.mode === 'single'
+                  ? '确定领取此线索吗？领取后该线索会立即进入你的“我的线索”，并从公海移除。'
+                  : `确定领取已选 ${claimConfirm.leadIds.length} 条线索吗？领取后所选线索会立即进入你的“我的线索”，并从公海移除。`}
+              </p>
+            </div>
+            <p className="claim-confirm-meta">
               {claimConfirm.mode === 'single'
-                ? '确定领取此线索吗？领取后该线索会立即进入你的“我的线索”，并从公海移除。'
-                : `确定领取已选 ${claimConfirm.leadIds.length} 条线索吗？领取后所选线索会立即进入你的“我的线索”，并从公海移除。`}
+                ? '单个线索仅允许一个人领取，若已被他人先领取则本次不会生效。'
+                : '单个线索仅允许一个人领取，已被他人先领取的线索会自动跳过。'}
             </p>
           </div>
-          <p className="claim-confirm-meta">
-            {claimConfirm.mode === 'single'
-              ? '单个线索仅允许一个人领取，若已被他人先领取则本次不会生效。'
-              : '单个线索仅允许一个人领取，已被他人先领取的线索会自动跳过。'}
-          </p>
         </div>
       </Dialog>
 
@@ -1177,21 +1045,6 @@ function getRecognitionStatusLabel(status: RecognitionStatus) {
   return '待上传'
 }
 
-function buildPageList(totalPages: number, currentPage: number): Array<number | 'ellipsis'> {
-  if (totalPages <= 7) {
-    return Array.from({ length: totalPages }, (_, index) => index + 1)
-  }
-
-  if (currentPage <= 4) {
-    return [1, 2, 3, 4, 5, 'ellipsis', totalPages] as const
-  }
-
-  if (currentPage >= totalPages - 3) {
-    return [1, 'ellipsis', totalPages - 4, totalPages - 3, totalPages - 2, totalPages - 1, totalPages] as const
-  }
-
-  return [1, 'ellipsis', currentPage - 1, currentPage, currentPage + 1, 'ellipsis', totalPages] as const
-}
 
 function buildRecognizedLeadDraft(image: RecognitionImageItem, index: number, platform: string, owner: string): RecognizedLeadDraft {
   const seed = getStringSeed(`${image.fileName}-${index}`)
@@ -1216,7 +1069,6 @@ function buildRecognizedLeadDraft(image: RecognitionImageItem, index: number, pl
     acquisitionPlatform: platform,
     acquisitionAccount: `${platform}图片识别`,
     marketOwner: owner,
-    status: 'ready_to_contact',
     industry,
     scenario: `来自${platform}图片识别，建议优先核对联系人身份与采购场景。`,
     remark: `识别来源：${image.fileName}`,

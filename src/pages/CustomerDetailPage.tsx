@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Clock3, FileClock, History, Plus, Upload } from 'lucide-react'
+import { Clock3, FileClock, Plus } from 'lucide-react'
 import { useNavigate, useParams } from 'react-router-dom'
+import { DetailChangeRecords } from '@/components/common/DetailChangeRecords'
+import { DetailFollowTimeline } from '@/components/common/DetailFollowTimeline'
 import { Dialog } from '@/components/common/Dialog'
 import { MARKETING_CUSTOMER_LIST_ROUTE, OPPORTUNITY_MY_ROUTE, getOpportunityDetailRoute } from '@/constants/routes'
 import { readStoredProductRecords } from '@/data/productMatrix'
@@ -55,10 +57,8 @@ export default function CustomerDetailPage() {
     [customer?.id, opportunityRecords],
   )
   const projects = useMemo(() => customer ? buildCustomerProjects(customer) : [], [customer])
-  const canViewCustomerDetail = !!customer && (isDirectorTestView || (customer.customerBelongStatus === 'assigned' && customer.customerOwnerName === currentUser?.name))
   const leadSourceItems = [
     { label: '原始跟进人', value: customer.owner || '未填写' },
-    { label: '共享人员', value: customer.sharedUsers.length > 0 ? customer.sharedUsers.join('、') : '未设置' },
     { label: '获客渠道', value: customer.acquisitionChannel || '未填写' },
     { label: '流量平台', value: customer.trafficPlatform || '未填写' },
     { label: '获客账号', value: customer.acquisitionAccount || '未填写' },
@@ -165,25 +165,8 @@ export default function CustomerDetailPage() {
     )
   }
 
-  if (!canViewCustomerDetail) {
-    return (
-      <section className="table-card detail-card">
-        <div className="table-card-header">
-          <div className="title-row">
-            <h2>客户详情</h2>
-          </div>
-        </div>
-        <div className="detail-empty">
-          <strong>当前视角无权查看该客户详情。</strong>
-          <button type="button" className="primary-btn" onClick={() => navigate(MARKETING_CUSTOMER_LIST_ROUTE)}>返回客户列表</button>
-        </div>
-      </section>
-    )
-  }
-
   const companyAssessment = customer.researchReport ? getCompanyAssessment(customer.researchReport) : null
   const customerAnalysisItems = [
-    { label: '客户状态', value: getStatusText(customer.status) },
     { label: '客户销售', value: getCustomerSalesName(customer) },
     { label: '需求业务场景信息', value: customer.scenario || '未填写' },
   ]
@@ -559,25 +542,20 @@ export default function CustomerDetailPage() {
 
       {activeTab === 'follow' && (
         <div className="detail-tab-panel">
-          <section className="detail-timeline-card">
-            <div className="detail-timeline-header">
-              <div className="detail-section-title">
-                <Clock3 size={18} />
-                <span>跟进动态</span>
-              </div>
-              <div className="detail-timeline-actions">
-                <span className="count-tag">共 {visibleFollowRecords.length} 条</span>
-                <div className="detail-view-switch">
-                  <button type="button" className={detailViewMode === 'summary' ? 'is-active' : ''} onClick={() => setDetailViewMode('summary')}>AI 总结</button>
-                  <button type="button" className={detailViewMode === 'raw' ? 'is-active' : ''} onClick={() => setDetailViewMode('raw')}>原始记录</button>
-                </div>
-                <button type="button" className="primary-btn" onClick={() => setFollowDialogOpen(true)}>
-                  <Plus size={16} />
-                  写跟进
-                </button>
-              </div>
-            </div>
-            {followOpportunityOptions.length > 0 && (
+          <DetailFollowTimeline
+            records={visibleFollowRecords}
+            fallbackUpdatedAt={customer.lastSyncedAt}
+            viewMode={detailViewMode}
+            onViewModeChange={setDetailViewMode}
+            expandedRecordIds={expandedRecordIds}
+            onToggleRecordExpand={toggleRecordExpand}
+            action={(
+              <button type="button" className="primary-btn" onClick={() => setFollowDialogOpen(true)}>
+                <Plus size={16} />
+                写跟进
+              </button>
+            )}
+            headerFilters={followOpportunityOptions.length > 0 ? (
               <div className="detail-follow-switch-row">
                 <span className="detail-follow-switch-label">切换商机</span>
                 <div className="detail-follow-opportunity-switch">
@@ -600,126 +578,43 @@ export default function CustomerDetailPage() {
                   ))}
                 </div>
               </div>
+            ) : null}
+            emptyTitle={selectedFollowOpportunityId === 'all' ? '暂无跟进记录' : '当前商机暂无跟进记录'}
+            emptyDescription={selectedFollowOpportunityId === 'all' ? '当前还没有同步或人工写入的跟进动态。' : '切换其他商机或返回全部商机查看更多跟进动态。'}
+            renderRecordPrefix={(record) => (
+              <>
+                <span className="timeline-opportunity-label">归属商机</span>
+                {record.relatedOpportunityId ? (
+                  <button
+                    type="button"
+                    className={`timeline-opportunity-chip ${selectedFollowOpportunityId === record.relatedOpportunityId ? 'is-active' : ''}`}
+                    onClick={() => setSelectedFollowOpportunityId(record.relatedOpportunityId)}
+                  >
+                    {record.relatedOpportunityName}
+                  </button>
+                ) : (
+                  <span className="timeline-opportunity-chip is-muted">{record.relatedOpportunityName}</span>
+                )}
+              </>
             )}
-            <div className="timeline-list">
-              {visibleFollowRecords.length === 0 && (
-                <div className="timeline-empty-panel">
-                  <strong>{selectedFollowOpportunityId === 'all' ? '暂无跟进记录' : '当前商机暂无跟进记录'}</strong>
-                  <p>{selectedFollowOpportunityId === 'all' ? '当前还没有同步或人工写入的跟进动态。' : '切换其他商机或返回全部商机查看更多跟进动态。'}</p>
-                </div>
-              )}
-              {visibleFollowRecords.map((record) => {
-                const expanded = expandedRecordIds.includes(record.id) || detailViewMode === 'raw'
-                const rawEntries = expanded ? record.rawEntries : record.rawEntries.slice(0, 4)
-                return (
-                  <article key={record.id} className="timeline-item">
-                    <div className="timeline-marker">
-                      <span className={`timeline-marker-dot is-${record.source}`} />
-                    </div>
-                    <div className="timeline-card">
-                      <div className="timeline-card-header">
-                        <div className="timeline-title-wrap">
-                          <span className="timeline-opportunity-label">归属商机</span>
-                          {record.relatedOpportunityId ? (
-                            <button
-                              type="button"
-                              className={`timeline-opportunity-chip ${selectedFollowOpportunityId === record.relatedOpportunityId ? 'is-active' : ''}`}
-                              onClick={() => setSelectedFollowOpportunityId(record.relatedOpportunityId)}
-                            >
-                              {record.relatedOpportunityName}
-                            </button>
-                          ) : (
-                            <span className="timeline-opportunity-chip is-muted">{record.relatedOpportunityName}</span>
-                          )}
-                          <span className={`timeline-source-tag is-${record.source}`}>{record.source === 'system' ? 'System Sync' : 'Human'}</span>
-                          <span className="timeline-title">{record.title}</span>
-                        </div>
-                        <div className="timeline-header-right">
-                          <span className="timeline-time">{formatServerTimestamp(record.eventTime, SERVER_NOW)}</span>
-                        </div>
-                      </div>
-
-                      {detailViewMode === 'summary' && (
-                        <div className="timeline-summary-box">
-                          <span className="timeline-summary-label">AI 总结</span>
-                          <div className="timeline-summary-copy">{record.summary || '暂无 AI 摘要'}</div>
-                        </div>
-                      )}
-
-                      <div className="timeline-content-box">
-                        <div className="timeline-content-copy">{record.content || '暂无原始记录'}</div>
-
-                        {record.attachments.length > 0 && (
-                          <div className="timeline-attachment-row">
-                            {record.attachments.map((attachment) => (
-                              <span key={attachment.id} className="timeline-attachment-chip">
-                                <Upload size={12} />
-                                {attachment.name}
-                              </span>
-                            ))}
-                          </div>
-                        )}
-
-                        <div className="timeline-raw-list">
-                          {rawEntries.length === 0 && <div className="timeline-empty-state">暂无原始聊天记录</div>}
-                          {rawEntries.map((entry) => (
-                            <div key={entry.id} className="timeline-raw-entry">
-                              <span className="timeline-raw-time">【{formatMessageTime(entry.time)}】</span>
-                              <span className="timeline-raw-speaker">{entry.speaker}：</span>
-                              <span>{entry.content}</span>
-                            </div>
-                          ))}
-                        </div>
-
-                        {record.rawEntries.length > 4 && detailViewMode !== 'raw' && (
-                          <button type="button" className="timeline-expand-btn" onClick={() => toggleRecordExpand(record.id)}>
-                            {expanded ? '收起原始记录' : `展开全部 ${record.rawEntries.length} 条原始记录`}
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  </article>
-                )
-              })}
-            </div>
-          </section>
+            renderRecordBodyTop={(record) => (
+              <div className="timeline-content-copy">{record.content || '暂无原始记录'}</div>
+            )}
+          />
         </div>
       )}
 
       {activeTab === 'change' && (
         <div className="detail-tab-panel detail-tab-panel-narrow">
-          <div className="detail-report-card">
-            <div className="detail-section-title">
-              <History size={18} />
-              <span>变更记录</span>
-            </div>
-            {changeRecords.length > 0 ? (
-              <div className="product-change-list">
-                {changeRecords.map((item) => (
-                  <article key={item.id} className="product-change-item">
-                    <div className="product-change-grid">
-                      <div className="product-change-field">
-                        <span>时间</span>
-                        <strong>{formatServerTimestamp(item.time, SERVER_NOW)}</strong>
-                      </div>
-                      <div className="product-change-field">
-                        <span>更新人</span>
-                        <strong>{item.operator}</strong>
-                      </div>
-                      <div className="product-change-field product-change-field-full">
-                        <span>更新内容</span>
-                        <strong>{item.content}</strong>
-                      </div>
-                    </div>
-                  </article>
-                ))}
-              </div>
-            ) : (
-              <div className="table-empty">
-                <strong>暂无变更记录</strong>
-              </div>
-            )}
-          </div>
+          <DetailChangeRecords
+            records={changeRecords.map((item) => ({
+              id: item.id,
+              source: item.operator.includes('系统') ? 'system' : 'manual',
+              title: item.operator,
+              time: formatServerTimestamp(item.time, SERVER_NOW),
+              content: item.content,
+            }))}
+          />
         </div>
       )}
 
@@ -863,25 +758,6 @@ function getMatchedOpportunityOption(
   ].join(' ').toLowerCase()
 
   return options.find((item) => item.keywords.some((keyword) => searchableText.includes(keyword.toLowerCase())))
-}
-
-function getStatusText(status: LeadItem['status']) {
-  return {
-    wechat_added: '已加微信',
-    ready_to_contact: '准备沟通',
-    following: '跟进中',
-    project_established: '已立项',
-    closed: '关闭跟进',
-  }[status]
-}
-
-function formatMessageTime(value: string) {
-  const date = new Date(value)
-  const month = `${date.getMonth() + 1}`.padStart(2, '0')
-  const day = `${date.getDate()}`.padStart(2, '0')
-  const hour = `${date.getHours()}`.padStart(2, '0')
-  const minute = `${date.getMinutes()}`.padStart(2, '0')
-  return `${month}-${day} ${hour}:${minute}`
 }
 
 function getCompanyAssessment(report: LeadItem['researchReport']) {

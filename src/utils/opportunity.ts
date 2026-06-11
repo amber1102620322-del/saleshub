@@ -38,7 +38,7 @@ export function createOpportunityFromCustomerLead(lead: LeadItem): OpportunityIt
   const solutionName = lead.productType || 'AI营销解决方案'
   const products = buildOpportunityProducts(lead, solutionName)
   const expectedAmount = products.reduce((sum, item) => sum + item.totalPrice, 0)
-  const stage = mapLeadStatusToOpportunityStage(lead.status)
+  const stage: OpportunityStage = 'requirements_confirmation'
 
   return {
     id: buildOpportunityId(lead.id, solutionName),
@@ -50,10 +50,11 @@ export function createOpportunityFromCustomerLead(lead: LeadItem): OpportunityIt
     solutionName,
     productName: solutionName,
     stage,
+    businessProgress: buildOpportunityProgressSummary(lead.followRecords),
     expectedAmount,
     expectedDealDate: getExpectedDealDate(lead),
-    status: lead.status === 'closed' ? 'closed' : 'open',
-    closeReason: lead.closeReason || '',
+    status: lead.isClosed ? 'closed' : 'open',
+    closeReason: lead.isClosed ? (lead.closeReason || '') : '',
     createdAt: lead.createdAt,
     updatedAt: lead.updatedAt,
     products,
@@ -71,6 +72,7 @@ export function createManualOpportunityFromCustomerLead(
     solutionId: string
     solutionName: string
     ownerName: string
+    businessProgress: string
     selectedFollowRecordIds: string[]
     stage: OpportunityStage
     unitPrice?: number
@@ -105,6 +107,7 @@ export function createManualOpportunityFromCustomerLead(
     solutionName: payload.solutionName,
     productName: payload.solutionName,
     stage: payload.stage,
+    businessProgress: payload.businessProgress.trim() || buildOpportunityProgressSummary(selectedFollowRecords),
     expectedAmount,
     expectedDealDate: payload.expectedDealDate,
     status: 'open',
@@ -149,6 +152,7 @@ export function reconcileOpportunities(opportunities: OpportunityItem[], leads: 
       solutionId: existed.solutionId || '',
       solutionName: existed.solutionName || existed.productName || base.solutionName || base.productName,
       productName: existed.solutionName || existed.productName || base.solutionName || base.productName,
+      businessProgress: existed.businessProgress || base.businessProgress,
       expectedDealDate: existed.expectedDealDate || base.expectedDealDate,
       updatedAt: lead.updatedAt > existed.updatedAt ? lead.updatedAt : existed.updatedAt,
       followRecords: existed.followRecords.length > 0 ? existed.followRecords : base.followRecords,
@@ -167,22 +171,6 @@ export function reconcileOpportunities(opportunities: OpportunityItem[], leads: 
   })
 
   return next.sort((left, right) => new Date(right.updatedAt).getTime() - new Date(left.updatedAt).getTime())
-}
-
-export function mapLeadStatusToOpportunityStage(status: LeadItem['status']): OpportunityStage {
-  switch (status) {
-    case 'wechat_added':
-    case 'ready_to_contact':
-      return 'requirements_confirmation'
-    case 'following':
-      return 'solution_planning'
-    case 'project_established':
-      return 'contract_signing'
-    case 'closed':
-      return 'quote_negotiation'
-    default:
-      return 'requirements_confirmation'
-  }
 }
 
 export function createStageProgressFromStage(stage: OpportunityStage, updatedAt: string) {
@@ -204,6 +192,13 @@ function buildOpportunityProducts(lead: LeadItem, solutionName: string): Opportu
       totalPrice: unitPrice * quantity,
     },
   ]
+}
+
+function buildOpportunityProgressSummary(records: FollowRecord[]) {
+  const latestRecord = records
+    .slice()
+    .sort((left, right) => new Date(right.eventTime).getTime() - new Date(left.eventTime).getTime())[0]
+  return latestRecord?.summary || latestRecord?.content || ''
 }
 
 function buildManualOpportunityProducts(
@@ -273,36 +268,13 @@ function buildStageProgress(currentStage: OpportunityStage, updatedAt: string): 
   }))
 }
 
-function buildOpportunityProjects(lead: LeadItem): OpportunityProjectItem[] {
-  if (lead.status !== 'project_established') {
-    return []
-  }
-
-  return [
-    {
-      id: `op-project-${lead.id}-1`,
-      name: `${lead.company || lead.name || `客户${lead.id}`}数字化项目`,
-      status: '执行中',
-      manager: lead.customerOwnerName || lead.owner || '待分配',
-      updatedAt: lead.updatedAt,
-    },
-  ]
+function buildOpportunityProjects(_lead: LeadItem): OpportunityProjectItem[] {
+  return []
 }
 
-function buildOpportunityOrders(lead: LeadItem, expectedAmount: number): OpportunityOrderItem[] {
-  if (lead.status !== 'project_established') {
-    return []
-  }
-
-  return [
-    {
-      id: `op-order-${lead.id}-1`,
-      name: `${lead.company || lead.name || `客户${lead.id}`}首期订单`,
-      status: '待签约',
-      amount: Math.round(expectedAmount * 0.6),
-      updatedAt: lead.updatedAt,
-    },
-  ]
+function buildOpportunityOrders(_lead: LeadItem, expectedAmount: number): OpportunityOrderItem[] {
+  void expectedAmount
+  return []
 }
 
 function getExpectedDealDate(lead: LeadItem) {

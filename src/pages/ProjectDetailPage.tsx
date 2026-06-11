@@ -319,7 +319,7 @@ export default function ProjectDetailPage() {
                       <th>分类</th>
                       <th>最新版本</th>
                       <th>上传人</th>
-                      <th>操作</th>
+                      <th className="actions-col">操作</th>
                     </tr>
                   </thead>
                   <tbody>

@@ -2,7 +2,6 @@ import type {
   CompanyResearchReport,
   CurrentUser,
   FollowRecord,
-  FollowStatus,
   LeadItem,
   LeadNurtureDailyReport,
   TargetedLeadFetchParams,
@@ -10,6 +9,7 @@ import type {
   UserRole,
 } from '@/types/app'
 import { SERVER_NOW } from '@/utils/date'
+import { createImportedWecomLeads } from '@/utils/wecomImport'
 
 export const defaultUsers: CurrentUser[] = [
   { name: '陈顾问', role: '销售顾问' },
@@ -21,7 +21,7 @@ const surnames = ['张', '李', '王', '赵', '陈', '刘', '周', '吴', '孙',
 const names = ['一鸣', '书航', '思远', '知行', '若溪', '嘉树', '明哲', '沐阳', '星河', '可心', '语晨', '浩宇']
 const owners = ['陈顾问', '李主管', '王经理', '赵跟进']
 const companies = ['星火科技', '云帆零售', '万象连锁', '智云商贸', '启航智能', '新域电子']
-const statuses: FollowStatus[] = ['following', 'wechat_added', 'ready_to_contact', 'project_established', 'closed']
+const closedFlags = [false, false, false, false, true]
 const productTypes = ['AngelBox', 'AngelGlass', 'AngelDisplay', 'AngelTablet', 'AngelPhone']
 const channels = ['展会获客', '官网留资', '渠道转介绍', '企微私域', '销售自拓']
 const platforms = ['抖音', '视频号', '小红书', '百度', '线下活动']
@@ -43,62 +43,39 @@ function daysAgo(dayOffset: number, hour: number, minute: number) {
 }
 
 function buildFollowRecords(seed: number, company: string, productType: string): FollowRecord[] {
-  return [
-    {
-      id: `record-${seed}-1`,
+  const contactName = `${company}张总`
+  const salesName = owners[seed % owners.length]
+
+  return Array.from({ length: 6 }, (_, index) => {
+    const dayOffset = (seed % 3) + 1 + index
+    const syncAt = daysAgo(dayOffset, 10, 20 + (index % 5) * 6)
+    const chatAt = daysAgo(dayOffset, 9, 5 + (index % 4) * 7)
+    const recordId = `record-${seed}-sync-${index + 1}`
+    const rawEntries = [
+      { id: `${recordId}-raw-1`, time: chatAt, speaker: contactName, speakerRole: 'customer' as const, content: `我们这边想看看 ${productType} 的落地效果，能发点案例吗？` },
+      { id: `${recordId}-raw-2`, time: daysAgo(dayOffset, 9, 8 + (index % 4) * 7), speaker: salesName, speakerRole: 'internal' as const, content: '可以，我把同业态门店的落地案例和效果数据发您。' },
+      { id: `${recordId}-raw-3`, time: daysAgo(dayOffset, 9, 12 + (index % 4) * 7), speaker: contactName, speakerRole: 'customer' as const, content: '报价大概什么区间？我们要先评估预算。' },
+      { id: `${recordId}-raw-4`, time: daysAgo(dayOffset, 9, 15 + (index % 4) * 7), speaker: salesName, speakerRole: 'internal' as const, content: '我先按门店数量给您一个区间报价，细节再结合点位和网络环境确认。' },
+      { id: `${recordId}-raw-5`, time: daysAgo(dayOffset, 9, 22 + (index % 4) * 7), speaker: contactName, speakerRole: 'customer' as const, content: '行，那我们这周先约个演示。' },
+      { id: `${recordId}-raw-6`, time: daysAgo(dayOffset, 9, 26 + (index % 4) * 7), speaker: salesName, speakerRole: 'internal' as const, content: '好的，我同步两套演示方案供您选择，时间我发您确认。' },
+    ]
+
+    return {
+      id: recordId,
       source: 'system',
       type: 'text_sync',
       title: '企微聊天记录同步',
-      eventTime: daysAgo((seed % 3) + 1, 10, 42),
+      eventTime: syncAt,
       operator: '系统',
-      summary: `客户已明确希望了解 ${productType} 的部署周期，并重点关注报价与实施节奏。`,
-      content: `系统同步到最新文本聊天记录，客户对 ${company} 当前门店改造项目表达了推进意愿。`,
-      rawEntries: [
-        { id: `raw-${seed}-1`, time: daysAgo((seed % 3) + 1, 9, 0), speaker: `${company}张总`, content: '你们这边交付周期最快多久？' },
-        { id: `raw-${seed}-2`, time: daysAgo((seed % 3) + 1, 9, 3), speaker: '祥小帅', content: '标准项目 2 周内可以完成部署，复杂场景会提前评估。' },
-        { id: `raw-${seed}-3`, time: daysAgo((seed % 3) + 1, 9, 6), speaker: `${company}张总`, content: '可以，麻烦再发一版报价和案例。' },
-        { id: `raw-${seed}-4`, time: daysAgo((seed % 3) + 1, 9, 12), speaker: '祥小帅', content: '已整理，稍后同步到您微信。' },
-      ],
+      summary: `系统同步到 ${company} 的最新企微会话进展，客户重点关注 ${productType} 的案例与报价区间。`,
+      content: `系统同步到最新企微聊天记录（${rawEntries.length}条）。`,
+      rawEntries,
       attachments: [],
       history: [
-        { id: `history-${seed}-1`, changedAt: daysAgo((seed % 3) + 1, 10, 45), operator: '系统', description: '自动同步企微文本聊天记录 4 条。' },
+        { id: `${recordId}-history-1`, changedAt: syncAt, operator: '系统', description: `自动同步企微文本聊天记录 ${rawEntries.length} 条。` },
       ],
-    },
-    {
-      id: `record-${seed}-2`,
-      source: 'manual',
-      type: 'note',
-      title: '电话再访后纪要',
-      eventTime: daysAgo((seed % 5) + 1, 16, 30),
-      operator: owners[seed % owners.length],
-      summary: '客户当前预算敏感，但愿意继续沟通方案细节。',
-      content: `已电话沟通 ${company} 采购负责人，对方表示如果报价可控，可在本月内安排进一步评估。`,
-      rawEntries: [
-        { id: `manual-${seed}-1`, time: daysAgo((seed % 5) + 1, 16, 30), speaker: owners[seed % owners.length], content: `拨打客户电话，记录 ${productType} 的预算区间与采购节奏。` },
-      ],
-      attachments: [
-        { id: `attachment-${seed}-1`, name: '需求纪要.pdf', kind: 'file' },
-      ],
-      history: [
-        { id: `history-${seed}-2`, changedAt: daysAgo((seed % 5) + 1, 16, 36), operator: owners[seed % owners.length], description: '新增人工跟进记录。' },
-      ],
-    },
-    {
-      id: `record-${seed}-3`,
-      source: 'system',
-      type: 'upload_chat',
-      title: '系统阶段变更记录',
-      eventTime: daysAgo((seed % 7) + 2, 9, 15),
-      operator: '系统',
-      summary: '系统根据最新跟进情况更新了线索阶段。',
-      content: '管理后台检测到线索阶段被更新，并写入操作日志。',
-      rawEntries: [],
-      attachments: [],
-      history: [
-        { id: `history-${seed}-3`, changedAt: daysAgo((seed % 7) + 2, 9, 15), operator: '系统', description: '记录线索阶段调整事件。' },
-      ],
-    },
-  ]
+    }
+  })
 }
 
 export function buildMockNurtureDailyReport(lead: LeadItem, generatedAt = new Date(SERVER_NOW).toISOString()): LeadNurtureDailyReport {
@@ -122,8 +99,7 @@ export function createMockLeads(count = 128): LeadItem[] {
       wechatId: 'zhangsanfeng01',
       company: '星火科技',
       owner: '陈顾问',
-      sharedUsers: ['李主管'],
-      status: 'following',
+      isClosed: false,
       createdAt: daysAgo(2, 14, 30),
       updatedAt: '2023-10-24T14:30:00+08:00',
       firstContactDate: '2023-10-22',
@@ -157,8 +133,7 @@ export function createMockLeads(count = 128): LeadItem[] {
       wechatId: 'lisiguang02',
       company: '云帆零售',
       owner: '陈顾问',
-      sharedUsers: ['王经理'],
-      status: 'ready_to_contact',
+      isClosed: false,
       createdAt: daysAgo(4, 9, 15),
       updatedAt: '2023-10-10T09:15:00+08:00',
       firstContactDate: '2023-10-08',
@@ -192,8 +167,7 @@ export function createMockLeads(count = 128): LeadItem[] {
       wechatId: 'wangwu03',
       company: '万象连锁',
       owner: '陈顾问',
-      sharedUsers: [],
-      status: 'closed',
+      isClosed: true,
       createdAt: daysAgo(6, 16, 45),
       updatedAt: '2023-10-23T16:45:00+08:00',
       firstContactDate: '2023-10-19',
@@ -230,8 +204,7 @@ export function createMockLeads(count = 128): LeadItem[] {
       customerOwnerName: '陈顾问',
       customerBelongStatus: 'assigned',
       customerPendingApplicantName: '',
-      sharedUsers: ['李主管'],
-      status: 'project_established',
+      isClosed: false,
       createdAt: daysAgo(9, 11, 20),
       updatedAt: daysAgo(1, 15, 35),
       firstContactDate: '2026-05-10',
@@ -268,8 +241,7 @@ export function createMockLeads(count = 128): LeadItem[] {
       customerOwnerName: '陈顾问',
       customerBelongStatus: 'assigned',
       customerPendingApplicantName: '',
-      sharedUsers: ['王经理'],
-      status: 'project_established',
+      isClosed: false,
       createdAt: daysAgo(13, 9, 40),
       updatedAt: daysAgo(2, 14, 10),
       firstContactDate: '2026-04-28',
@@ -306,8 +278,7 @@ export function createMockLeads(count = 128): LeadItem[] {
       customerOwnerName: '陈顾问',
       customerBelongStatus: 'assigned',
       customerPendingApplicantName: '',
-      sharedUsers: [],
-      status: 'project_established',
+      isClosed: false,
       createdAt: daysAgo(18, 13, 5),
       updatedAt: daysAgo(3, 16, 25),
       firstContactDate: '2026-04-14',
@@ -344,8 +315,7 @@ export function createMockLeads(count = 128): LeadItem[] {
       customerOwnerName: '陈顾问',
       customerBelongStatus: 'assigned',
       customerPendingApplicantName: '',
-      sharedUsers: ['李主管'],
-      status: 'project_established',
+      isClosed: false,
       createdAt: daysAgo(22, 10, 55),
       updatedAt: daysAgo(4, 17, 40),
       firstContactDate: '2026-03-26',
@@ -379,8 +349,7 @@ export function createMockLeads(count = 128): LeadItem[] {
       wechatId: 'xumingzhe2001',
       company: '海川商业',
       owner: '',
-      sharedUsers: [],
-      status: 'ready_to_contact',
+      isClosed: false,
       createdAt: daysAgo(1, 10, 12),
       updatedAt: daysAgo(0, 9, 20),
       firstContactDate: '2026-06-01',
@@ -414,8 +383,7 @@ export function createMockLeads(count = 128): LeadItem[] {
       wechatId: 'tangruoxi2002',
       company: '明曜智能',
       owner: '',
-      sharedUsers: [],
-      status: 'wechat_added',
+      isClosed: false,
       createdAt: daysAgo(3, 14, 8),
       updatedAt: daysAgo(1, 16, 30),
       firstContactDate: '2026-05-29',
@@ -449,8 +417,7 @@ export function createMockLeads(count = 128): LeadItem[] {
       wechatId: 'guxinghe2003',
       company: '峰联供应链',
       owner: '',
-      sharedUsers: [],
-      status: 'following',
+      isClosed: false,
       createdAt: daysAgo(5, 9, 45),
       updatedAt: daysAgo(0, 15, 42),
       firstContactDate: '2026-05-26',
@@ -484,8 +451,7 @@ export function createMockLeads(count = 128): LeadItem[] {
       wechatId: 'shenkexin2004',
       company: '数策网络',
       owner: '',
-      sharedUsers: [],
-      status: 'ready_to_contact',
+      isClosed: false,
       createdAt: daysAgo(7, 13, 26),
       updatedAt: daysAgo(2, 10, 14),
       firstContactDate: '2026-05-22',
@@ -525,8 +491,7 @@ export function createMockLeads(count = 128): LeadItem[] {
       wechatId: `wx_${order + seeded.length}`,
       company: companies[order % companies.length],
       owner: owners[order % owners.length],
-      sharedUsers: owners.filter((_, idx) => idx !== order % owners.length).slice(0, order % 3),
-      status: statuses[order % statuses.length],
+      isClosed: closedFlags[order % closedFlags.length],
       createdAt: daysAgo(20 + ((order * 2) % 45), 9 + (order % 8), 10 + (order % 30)),
       updatedAt: daysAgo((order * 3) % 18, 8 + (order % 10), 5 + (order % 50)),
       firstContactDate: `2026-0${(order % 9) + 1}-${`${(order % 27) + 1}`.padStart(2, '0')}`,
@@ -540,8 +505,8 @@ export function createMockLeads(count = 128): LeadItem[] {
       rawChatProgress: '',
       dataSource: dataSources[order % dataSources.length],
       aiSuggestion: `建议围绕 ${productTypes[order % productTypes.length]} 的 ROI 和部署周期展开沟通，优先确认采购预算与决策链路。`,
-      closeReason: statuses[order % statuses.length] === 'closed' ? '当前预算暂未释放，建议后续定期回访。' : '',
-      closedAt: statuses[order % statuses.length] === 'closed' ? daysAgo((order * 2) % 8, 11, 20) : '',
+      closeReason: closedFlags[order % closedFlags.length] ? '当前预算暂未释放，建议后续定期回访。' : '',
+      closedAt: closedFlags[order % closedFlags.length] ? daysAgo((order * 2) % 8, 11, 20) : '',
       lastSyncedAt: daysAgo(order % 2, 10, 20 + (order % 20)),
       researchStatus: 'idle',
       researchRequestedAt: '',
@@ -555,7 +520,7 @@ export function createMockLeads(count = 128): LeadItem[] {
     } satisfies LeadItem
   })
 
-  return [...seeded, ...generated]
+  return [...seeded, ...generated, ...createImportedWecomLeads()]
 }
 
 export function getRoleOptions(): UserRole[] {

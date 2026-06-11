@@ -3,33 +3,38 @@ import {
   AlertTriangle,
   Bot,
   Brain,
-  Clock3,
+  Calendar,
+  ChevronLeft,
+  ChevronRight,
+  ChevronDown,
   Download,
   FileClock,
-  History,
   Pencil,
-  Plus,
-  RefreshCw,
   Upload,
 } from 'lucide-react'
+import { createPortal } from 'react-dom'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
+import { DetailChangeRecords } from '@/components/common/DetailChangeRecords'
+import { DetailHeader } from '@/components/common/DetailHeader'
+import { DetailFollowTimeline } from '@/components/common/DetailFollowTimeline'
+import { DetailTabs } from '@/components/common/DetailTabs'
 import { Dialog } from '@/components/common/Dialog'
 import { MARKETING_MY_LEADS_ROUTE, OPPORTUNITY_CONVERSION_ROUTE } from '@/constants/routes'
 import { readStoredProductSolutions } from '@/data/productSolutions'
 import { useAppStore } from '@/store/useAppStore'
-import type { FollowRecord, FollowRecordAttachment, LeadItem, LeadResearchStatus, FollowStatus } from '@/types/app'
+import type { FollowRecord, FollowRecordAttachment, LeadItem, LeadResearchStatus } from '@/types/app'
 import { formatServerTimestamp, SERVER_NOW } from '@/utils/date'
 
 type DetailViewMode = 'summary' | 'raw'
 type FollowMethod = 'phone' | 'wechat' | 'visit' | 'proposal'
-type LeadDetailTab = 'company' | 'analysis' | 'research' | 'nurture' | 'follow' | 'change'
+type LeadDetailTab = 'company' | 'research' | 'nurture' | 'follow' | 'change'
 
 type LeadEditFormState = {
   name: string
   phone: string
   wechatId: string
   company: string
-  status: FollowStatus
+  isClosed: boolean
   acquisitionChannel: string
   trafficPlatform: string
   acquisitionAccount: string
@@ -39,6 +44,7 @@ type LeadEditFormState = {
 type ProgressFormState = {
   method: FollowMethod | ''
   eventTime: string
+  followers: string[]
   remark: string
   attachments: FollowRecordAttachment[]
 }
@@ -48,14 +54,6 @@ type ConfirmDialogState =
   | { type: 'progress-close' }
   | { type: 'delete-record', record: FollowRecord }
   | null
-
-const followStatusOptions: Array<{ value: FollowStatus, label: string }> = [
-  { value: 'wechat_added', label: '已加微信' },
-  { value: 'ready_to_contact', label: '准备沟通' },
-  { value: 'following', label: '跟进中' },
-  { value: 'project_established', label: '已立项' },
-  { value: 'closed', label: '关闭跟进' },
-]
 
 const followMethodOptions: Array<{ value: FollowMethod, label: string }> = [
   { value: 'phone', label: '电话沟通' },
@@ -83,7 +81,7 @@ export default function MyLeadDetailPage() {
   const flushLeadResearch = useAppStore((state) => state.flushLeadResearch)
   const pushToast = useAppStore((state) => state.pushToast)
   const reportSectionRef = useRef<HTMLDivElement | null>(null)
-  const [detailViewMode, setDetailViewMode] = useState<DetailViewMode>('summary')
+  const [detailViewMode, setDetailViewMode] = useState<DetailViewMode>('raw')
   const [activeTab, setActiveTab] = useState<LeadDetailTab>('company')
   const [expandedRecordIds, setExpandedRecordIds] = useState<string[]>([])
   const [editingLeadOpen, setEditingLeadOpen] = useState(false)
@@ -100,7 +98,7 @@ export default function MyLeadDetailPage() {
     phone: '',
     wechatId: '',
     company: '',
-    status: 'wechat_added',
+    isClosed: false,
     acquisitionChannel: '',
     trafficPlatform: '',
     acquisitionAccount: '',
@@ -109,6 +107,7 @@ export default function MyLeadDetailPage() {
   const [progressForm, setProgressForm] = useState<ProgressFormState>({
     method: '',
     eventTime: toDatetimeLocalValue(new Date(SERVER_NOW)),
+    followers: [],
     remark: '',
     attachments: [],
   })
@@ -161,7 +160,7 @@ export default function MyLeadDetailPage() {
       phone: lead.phone,
       wechatId: lead.wechatId || '',
       company: lead.company,
-      status: lead.status,
+      isClosed: lead.isClosed,
       acquisitionChannel: lead.acquisitionChannel,
       trafficPlatform: lead.trafficPlatform,
       acquisitionAccount: lead.acquisitionAccount,
@@ -208,12 +207,21 @@ export default function MyLeadDetailPage() {
     )
   }
 
-  const sortedRecords = [...lead.followRecords].sort((left, right) => new Date(right.eventTime).getTime() - new Date(left.eventTime).getTime())
-  const progressInvalid = !progressForm.method || !progressForm.eventTime
-  const closedBannerVisible = lead.status === 'closed'
+  const sortedRecords = lead.followRecords
+    .filter((record) => record.rawEntries.length > 0 && (record.type === 'text_sync' || record.type === 'note'))
+    .slice()
+    .sort((left, right) => new Date(right.eventTime).getTime() - new Date(left.eventTime).getTime())
+  const followPersonOptions = useMemo(
+    () => Array.from(new Set([
+      currentUser?.name || '',
+      lead.owner,
+    ].filter(Boolean))),
+    [currentUser?.name, lead.owner],
+  )
+  const progressInvalid = !progressForm.method || !progressForm.eventTime || progressForm.followers.length === 0
+  const closedBannerVisible = lead.isClosed
   const companyAssessment = lead.researchReport ? getCompanyAssessment(lead.researchReport) : null
   const analysisSummaryItems = [
-    { label: '线索状态', value: getStatusText(lead.status) },
     { label: '线索跟进人', value: lead.owner || '未分配' },
     { label: '需求业务场景信息', value: lead.scenario || '未填写' },
   ]
@@ -259,7 +267,7 @@ export default function MyLeadDetailPage() {
               </div>
             </div>
             <button type="button" className="detail-banner-action" onClick={() => {
-              patchLead(lead.id, { status: 'following', closeReason: '', closedAt: '' })
+              patchLead(lead.id, { isClosed: false, closeReason: '', closedAt: '' })
               pushToast('success', `${itemLabel}已重新激活。`)
             }}
             >
@@ -268,23 +276,15 @@ export default function MyLeadDetailPage() {
           </section>
         )}
 
-        <section className="detail-summary-card">
-          <div className="detail-summary-main">
-            <div className="detail-summary-copy">
-              <div className="detail-summary-title-row">
-                <span className="detail-summary-id">{`线索 ID ${lead.id}`}</span>
-                <h1>{lead.company || lead.name || `未命名${itemLabel}`}</h1>
-              </div>
-              <div className="detail-summary-meta">
-                <span>{lead.name || '未填写联系人'}</span>
-                <span className="detail-divider-dot" />
-                <span>{lead.phone}</span>
-                <span className="detail-divider-dot" />
-                <span>{`首次接触日期 ${lead.firstContactDate || '未填写'}`}</span>
-              </div>
-            </div>
-          </div>
-          <div className="detail-summary-actions">
+        <DetailHeader
+          leading={<span className="detail-summary-id">{`线索 ID ${lead.id}`}</span>}
+          title={lead.company || lead.name || `未命名${itemLabel}`}
+          metaItems={[
+            <span key="contact">{lead.name || '未填写联系人'}</span>,
+            <span key="phone">{lead.phone}</span>,
+            <span key="date">{`首次接触日期 ${lead.firstContactDate || '未填写'}`}</span>,
+          ]}
+          actions={(
             <button type="button" className="secondary-btn" onClick={() => {
               setEditingLeadOpen(true)
               setEditingLeadDirty(false)
@@ -293,26 +293,25 @@ export default function MyLeadDetailPage() {
               <Pencil size={16} />
               编辑资料
             </button>
-          </div>
-        </section>
-
-        <div className="detail-tabs">
-          <button type="button" className={`detail-tab ${activeTab === 'company' ? 'is-active' : ''}`} onClick={() => setActiveTab('company')}>公司基础信息</button>
-          {isMarketingLeadDetailPage && (
-            <>
-              <button type="button" className={`detail-tab ${activeTab === 'analysis' ? 'is-active' : ''}`} onClick={() => setActiveTab('analysis')}>线索分析</button>
-            </>
           )}
-          <button type="button" className={`detail-tab ${activeTab === 'follow' ? 'is-active' : ''}`} onClick={() => setActiveTab('follow')}>跟进动态</button>
-          <button type="button" className={`detail-tab ${activeTab === 'change' ? 'is-active' : ''}`} onClick={() => setActiveTab('change')}>变更记录</button>
-        </div>
+        />
+
+        <DetailTabs
+          value={activeTab}
+          onChange={(key) => setActiveTab(key as LeadDetailTab)}
+          tabs={[
+            { key: 'company', label: '客户信息' },
+            { key: 'follow', label: '跟进动态' },
+            { key: 'change', label: '变更记录' },
+          ]}
+        />
 
         {activeTab === 'company' && (
           <div className="detail-tab-panel lead-detail-tab-panel">
             <section className="detail-side-column">
               <div className="detail-insight-card">
                 <div className="detail-section-title">
-                  <span>公司基础信息</span>
+                  <span>客户信息</span>
                 </div>
                 <div className="detail-insight-grid">
                   <InsightItem label="公司名称" value={lead.company || '未填写'} />
@@ -324,64 +323,62 @@ export default function MyLeadDetailPage() {
                   <InsightItem label="行业分类" value={lead.industry || '未填写'} />
                 </div>
               </div>
-            </section>
-          </div>
-        )}
 
-        {isMarketingLeadDetailPage && activeTab === 'analysis' && (
-          <div className="detail-tab-panel lead-detail-tab-panel">
-            <section className="detail-side-column">
-              <div className="detail-insight-card">
-                <div className="detail-section-title">
-                  <span>线索分析</span>
-                </div>
-                <div className="detail-insight-grid">
-                  {analysisSummaryItems.map((item) => (
-                    <InsightItem key={item.label} label={item.label} value={item.value} />
-                  ))}
-                </div>
-              </div>
-
-              <div className="detail-report-card">
-                <div className="detail-section-title">
-                  <span>售前解决方案</span>
-                </div>
-                <div className="lead-presale-solution-list">
-                  {presaleSolutionItems.map((item) => (
-                    <div key={item.id} className="lead-presale-solution-item">
-                      <strong>{item.name}</strong>
-                      <p>{item.description}</p>
+              {isMarketingLeadDetailPage && (
+                <>
+                  <div className="detail-insight-card">
+                    <div className="detail-section-title">
+                      <span>线索分析</span>
                     </div>
-                  ))}
-                </div>
-              </div>
+                    <div className="detail-insight-grid">
+                      {analysisSummaryItems.map((item) => (
+                        <InsightItem key={item.label} label={item.label} value={item.value} />
+                      ))}
+                    </div>
+                  </div>
 
-              <div className="detail-report-card">
-                <div className="detail-section-title">
-                  <FileClock size={18} />
-                  <span>反查报告</span>
-                </div>
-                <div className="detail-report-assessment">
-                  {companyAssessment ? (
-                    <>
-                      <span className={`detail-report-assessment-badge is-${companyAssessment.grade.toLowerCase()}`}>
-                        {`反查报告评级 ${companyAssessment.grade}级`}
-                      </span>
-                      <span>{companyAssessment.summary}</span>
-                    </>
-                  ) : (
-                    <>
-                      <span className="detail-report-assessment-badge is-pending">反查报告评级 未生成</span>
-                      <span>当前尚未生成反查报告，暂无法输出评级结果。</span>
-                    </>
-                  )}
-                </div>
-                <div className="detail-insight-grid">
-                  {analysisReportItems.map((item) => (
-                    <InsightItem key={item.label} label={item.label} value={item.value} />
-                  ))}
-                </div>
-              </div>
+                  <div className="detail-report-card">
+                    <div className="detail-section-title">
+                      <span>售前解决方案</span>
+                    </div>
+                    <div className="lead-presale-solution-list">
+                      {presaleSolutionItems.map((item) => (
+                        <div key={item.id} className="lead-presale-solution-item">
+                          <strong>{item.name}</strong>
+                          <p>{item.description}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="detail-report-card">
+                    <div className="detail-section-title">
+                      <FileClock size={18} />
+                      <span>反查报告</span>
+                    </div>
+                    <div className="detail-report-assessment">
+                      {companyAssessment ? (
+                        <>
+                          <span className={`detail-report-assessment-badge is-${companyAssessment.grade.toLowerCase()}`}>
+                            {`反查报告评级 ${companyAssessment.grade}级`}
+                          </span>
+                          <span>{companyAssessment.summary}</span>
+                        </>
+                      ) : (
+                        <>
+                          <span className="detail-report-assessment-badge is-pending">反查报告评级 未生成</span>
+                          <span>当前尚未生成反查报告，暂无法输出评级结果。</span>
+                        </>
+                      )}
+                    </div>
+                    <div className="detail-insight-grid">
+                      {analysisReportItems.map((item) => (
+                        <InsightItem key={item.label} label={item.label} value={item.value} />
+                      ))}
+                    </div>
+                  </div>
+                </>
+              )}
             </section>
           </div>
         )}
@@ -598,170 +595,50 @@ export default function MyLeadDetailPage() {
         {activeTab === 'follow' && (
           <>
             <div className="detail-tab-panel">
-              <section className="detail-timeline-card">
-                <div className="detail-timeline-header">
-                  <div className="detail-section-title">
-                    <Clock3 size={18} />
-                    <span>跟进动态</span>
-                  </div>
-                  <div className="detail-timeline-actions">
-                    <div className="detail-sync-meta">
-                      <button
-                        type="button"
-                        className={`detail-refresh-btn ${syncState === 'loading' ? 'is-loading' : ''}`}
-                        onClick={() => void handleSync('manual')}
-                        disabled={syncState === 'loading'}
-                      >
-                        <RefreshCw size={14} className={syncState === 'loading' ? 'rotating' : ''} />
-                        {syncState === 'loading' ? '同步中' : '刷新'}
-                      </button>
-                      <span>最后同步：{formatServerTimestamp(lead.lastSyncedAt, SERVER_NOW)}</span>
-                    </div>
-                    <div className="detail-view-switch">
-                      <button type="button" className={detailViewMode === 'summary' ? 'is-active' : ''} onClick={() => setDetailViewMode('summary')}>AI 总结</button>
-                      <button type="button" className={detailViewMode === 'raw' ? 'is-active' : ''} onClick={() => setDetailViewMode('raw')}>原始记录</button>
-                    </div>
-                    <button type="button" className="secondary-btn" onClick={() => setHistoryRecordId(sortedRecords[0]?.id ?? null)}>
-                      <History size={16} />
-                      历史记录
-                    </button>
-                    <button type="button" className="primary-btn" onClick={() => openWriteProgress()}>
-                      <Plus size={16} />
-                      写跟进
-                    </button>
-                  </div>
-                </div>
-
-                {syncState === 'failed' && (
-                  <div className="detail-sync-error">
-                    <span>{syncError || '同步失败，请稍后重试。'}</span>
-                    <button type="button" onClick={() => void handleSync('retry')}>重试</button>
-                  </div>
+              <DetailFollowTimeline
+                records={sortedRecords}
+                fallbackUpdatedAt={lead.lastSyncedAt}
+                viewMode={detailViewMode}
+                onViewModeChange={setDetailViewMode}
+                expandedRecordIds={expandedRecordIds}
+                onToggleRecordExpand={toggleRecordExpand}
+                action={(
+                  <button type="button" className="primary-btn" onClick={() => openWriteProgress()}>
+                    <Pencil size={16} />
+                    写跟进
+                  </button>
                 )}
+                resolveRawEntryRole={(record, entry) => {
+                  if (record.source === 'manual') {
+                    return 'manual'
+                  }
+                  return entry.speakerRole ?? getChatSpeakerRole(entry.speaker, lead, currentUser?.name ?? null)
+                }}
+              />
 
-                <div className="timeline-list">
-                  {sortedRecords.length === 0 && (
-                    <div className="timeline-empty-panel">
-                      <strong>暂无跟进记录</strong>
-                      <p>当前还没有同步或人工写入的跟进动态。</p>
-                    </div>
-                  )}
-                  {sortedRecords.map((record) => {
-                    const expanded = expandedRecordIds.includes(record.id) || detailViewMode === 'raw'
-                    const rawEntries = expanded ? record.rawEntries : record.rawEntries.slice(0, 4)
-                    return (
-                      <article key={record.id} className="timeline-item">
-                        <div className="timeline-marker">
-                          <span className={`timeline-marker-dot is-${record.source}`} />
-                        </div>
-                        <div className="timeline-card">
-                          <div className="timeline-card-header">
-                            <div className="timeline-title-wrap">
-                              <span className={`timeline-source-tag is-${record.source}`}>{record.source === 'system' ? 'System Sync' : 'Human'}</span>
-                              <span className="timeline-title">{record.title}</span>
-                            </div>
-                            <div className="timeline-header-right">
-                              <button type="button" className="timeline-history-btn" onClick={() => setHistoryRecordId(record.id)}>
-                                <FileClock size={14} />
-                                历史记录
-                              </button>
-                              <span className="timeline-time">{formatServerTimestamp(record.eventTime, SERVER_NOW)}</span>
-                              {record.source === 'manual' && (
-                                <>
-                                  <button type="button" className="table-link" onClick={() => openWriteProgress(record)}>编辑</button>
-                                  <button type="button" className="table-link danger" onClick={() => setConfirmDialog({ type: 'delete-record', record })}>删除</button>
-                                </>
-                              )}
-                            </div>
-                          </div>
-
-                          {detailViewMode === 'summary' && (
-                            <div className="timeline-summary-box">
-                              <span className="timeline-summary-label">AI 总结</span>
-                              <div className="timeline-summary-copy">{record.summary || '暂无 AI 摘要'}</div>
-                            </div>
-                          )}
-
-                          <div className="timeline-content-box">
-                            <div className="timeline-content-copy">{record.content || '暂无原始记录'}</div>
-
-                            {record.attachments.length > 0 && (
-                              <div className="timeline-attachment-row">
-                                {record.attachments.map((attachment) => (
-                                  <span key={attachment.id} className="timeline-attachment-chip">
-                                    <Upload size={12} />
-                                    {attachment.name}
-                                  </span>
-                                ))}
-                              </div>
-                            )}
-
-                            <div className="timeline-raw-list">
-                              {rawEntries.length === 0 && <div className="timeline-empty-state">暂无原始聊天记录</div>}
-                              {rawEntries.map((entry) => (
-                                <div key={entry.id} className="timeline-raw-entry">
-                                  <span className="timeline-raw-time">【{formatMessageTime(entry.time)}】</span>
-                                  <span className="timeline-raw-speaker">{entry.speaker}：</span>
-                                  <span>{entry.content}</span>
-                                </div>
-                              ))}
-                            </div>
-
-                            {record.rawEntries.length > 4 && detailViewMode !== 'raw' && (
-                              <button type="button" className="timeline-expand-btn" onClick={() => toggleRecordExpand(record.id)}>
-                                {expanded ? '收起原始记录' : `展开全部（${record.rawEntries.length}条）`}
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      </article>
-                    )
-                  })}
+              {syncState === 'failed' && (
+                <div className="detail-sync-error">
+                  <span>{syncError || '同步失败，请稍后重试。'}</span>
+                  <button type="button" onClick={() => void handleSync('retry')}>重试</button>
                 </div>
-              </section>
+              )}
             </div>
 
-            <button type="button" className="detail-floating-write-btn" onClick={() => openWriteProgress()}>
-              <Plus size={24} />
-            </button>
           </>
         )}
 
         {activeTab === 'change' && (
           <div className="detail-tab-panel lead-detail-tab-panel">
             <section className="detail-side-column">
-              <div className="detail-report-card">
-                <div className="detail-section-title">
-                  <History size={18} />
-                  <span>变更记录</span>
-                </div>
-                {changeRecords.length > 0 ? (
-                  <div className="product-change-list">
-                    {changeRecords.map((item) => (
-                      <article key={item.id} className="product-change-item">
-                        <div className="product-change-grid">
-                          <div className="product-change-field">
-                            <span>时间</span>
-                            <strong>{formatServerTimestamp(item.time, SERVER_NOW)}</strong>
-                          </div>
-                          <div className="product-change-field">
-                            <span>更新人</span>
-                            <strong>{item.operator}</strong>
-                          </div>
-                          <div className="product-change-field product-change-field-full">
-                            <span>更新内容</span>
-                            <strong>{item.content}</strong>
-                          </div>
-                        </div>
-                      </article>
-                    ))}
-                  </div>
-                ) : (
-                  <div className="table-empty">
-                    <strong>暂无变更记录</strong>
-                  </div>
-                )}
-              </div>
+              <DetailChangeRecords
+                records={changeRecords.map((item) => ({
+                  id: item.id,
+                  source: item.operator.includes('系统') ? 'system' : 'manual',
+                  title: item.operator,
+                  time: formatServerTimestamp(item.time, SERVER_NOW),
+                  content: item.content,
+                }))}
+              />
             </section>
           </div>
         )}
@@ -816,9 +693,10 @@ export default function MyLeadDetailPage() {
               <input value={leadForm.company} onChange={(event) => updateLeadForm(setLeadForm, setEditingLeadDirty, 'company', event.target.value)} placeholder="请输入公司名称" />
             </label>
             <label className="field-block compact">
-              <span className="field-label">当前状态</span>
-              <select value={leadForm.status} onChange={(event) => updateLeadForm(setLeadForm, setEditingLeadDirty, 'status', event.target.value as FollowStatus)}>
-                {followStatusOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+              <span className="field-label">关闭当前线索</span>
+              <select value={leadForm.isClosed ? 'yes' : 'no'} onChange={(event) => updateLeadForm(setLeadForm, setEditingLeadDirty, 'isClosed', event.target.value === 'yes')}>
+                <option value="no">否</option>
+                <option value="yes">是</option>
               </select>
             </label>
             <label className="field-block compact">
@@ -839,7 +717,7 @@ export default function MyLeadDetailPage() {
               <span className="field-label">获客账号</span>
               <input value={leadForm.acquisitionAccount} onChange={(event) => updateLeadForm(setLeadForm, setEditingLeadDirty, 'acquisitionAccount', event.target.value)} placeholder="请输入获客账号" />
             </label>
-            {leadForm.status === 'closed' && (
+            {leadForm.isClosed && (
               <label className="field-block compact full-span">
                 <span className="field-label">关闭原因</span>
                 <textarea value={leadForm.closeReason} onChange={(event) => updateLeadForm(setLeadForm, setEditingLeadDirty, 'closeReason', event.target.value)} rows={3} placeholder="请输入关闭跟进原因" />
@@ -851,7 +729,7 @@ export default function MyLeadDetailPage() {
 
       <Dialog
         open={writingProgressOpen}
-        title={editingRecord ? '编辑跟进' : '写进展'}
+        title={editingRecord ? '编辑跟进' : '写跟进'}
         onClose={() => {
           if (writingProgressDirty) {
             setConfirmDialog({ type: 'progress-close' })
@@ -859,8 +737,8 @@ export default function MyLeadDetailPage() {
           }
           closeProgressDialog()
         }}
-        panelClassName="lead-dialog-panel"
-        bodyClassName="lead-dialog-body"
+        panelClassName="lead-dialog-panel progress-dialog-panel"
+        bodyClassName="lead-dialog-body progress-dialog-body"
         footer={(
           <>
             <button type="button" className="secondary-btn" onClick={() => {
@@ -870,9 +748,7 @@ export default function MyLeadDetailPage() {
               }
               closeProgressDialog()
             }}
-            >
-              取消
-            </button>
+            >取消</button>
             <button type="button" className="primary-btn" disabled={progressInvalid} onClick={() => saveProgress()}>
               确认保存
             </button>
@@ -883,15 +759,30 @@ export default function MyLeadDetailPage() {
           <div className="lead-dialog-grid">
             <label className="field-block compact">
               <span className="field-label required">跟进方式</span>
-              <select value={progressForm.method} onChange={(event) => updateProgressForm(setProgressForm, setWritingProgressDirty, 'method', event.target.value as FollowMethod)}>
-                <option value="">请选择</option>
-                {followMethodOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-              </select>
+              <CustomSelect
+                value={progressForm.method}
+                placeholder="请选择"
+                options={[{ value: '', label: '请选择' }, ...followMethodOptions]}
+                onChange={(nextValue) => updateProgressForm(setProgressForm, setWritingProgressDirty, 'method', nextValue as FollowMethod | '')}
+              />
             </label>
             <label className="field-block compact">
               <span className="field-label required">跟进时间</span>
-              <input type="datetime-local" value={progressForm.eventTime} onChange={(event) => updateProgressForm(setProgressForm, setWritingProgressDirty, 'eventTime', event.target.value)} />
+              <CustomDateTimeInput
+                value={progressForm.eventTime}
+                placeholder="请选择时间"
+                onChange={(nextValue) => updateProgressForm(setProgressForm, setWritingProgressDirty, 'eventTime', nextValue)}
+              />
             </label>
+            <div className="field-block compact full-span">
+              <span className="field-label required">跟进人</span>
+              <CustomMultiSelect
+                value={progressForm.followers}
+                placeholder="请选择跟进人"
+                options={followPersonOptions}
+                onChange={(nextValue) => updateProgressForm(setProgressForm, setWritingProgressDirty, 'followers', nextValue)}
+              />
+            </div>
             <label className="field-block compact full-span">
               <span className="field-label">备注内容</span>
               <textarea value={progressForm.remark} onChange={(event) => updateProgressForm(setProgressForm, setWritingProgressDirty, 'remark', event.target.value)} rows={4} placeholder="请输入跟进详细信息..." />
@@ -987,16 +878,18 @@ export default function MyLeadDetailPage() {
         )}
       >
         <div className="confirm-dialog-content">
-          <div className="confirm-dialog-icon">
+          <div className={`confirm-dialog-icon ${confirmDialog?.type === 'delete-record' ? 'is-danger' : 'is-warning'}`.trim()}>
             <AlertTriangle size={28} />
           </div>
-          <div className="confirm-dialog-title">
-            {confirmDialog?.type === 'delete-record' ? '确定删除此条跟进记录？' : '内容未保存，确定退出？'}
-          </div>
-          <div className="confirm-dialog-copy">
-            {confirmDialog?.type === 'delete-record'
-              ? '删除后当前跟进记录将无法找回，请谨慎操作。'
-              : '退出后，当前填写的所有内容将被丢弃且无法恢复。'}
+          <div className="confirm-dialog-text">
+            <div className="confirm-dialog-title">
+              {confirmDialog?.type === 'delete-record' ? '确定删除此条跟进记录？' : '内容未保存，确定退出？'}
+            </div>
+            <div className="confirm-dialog-copy">
+              {confirmDialog?.type === 'delete-record'
+                ? '删除后当前跟进记录将无法找回，请谨慎操作。'
+                : '退出后，当前填写的所有内容将被丢弃且无法恢复。'}
+            </div>
           </div>
         </div>
       </Dialog>
@@ -1075,6 +968,7 @@ export default function MyLeadDetailPage() {
       setProgressForm({
         method: getMethodByRecord(record),
         eventTime: toDatetimeLocalValue(new Date(record.eventTime)),
+        followers: getFollowersFromOperator(record.operator, currentUser?.name || lead.owner || ''),
         remark: record.content,
         attachments: record.attachments,
       })
@@ -1083,6 +977,7 @@ export default function MyLeadDetailPage() {
       setProgressForm({
         method: '',
         eventTime: toDatetimeLocalValue(new Date(SERVER_NOW)),
+        followers: getDefaultFollowers(currentUser?.name || lead.owner || ''),
         remark: '',
         attachments: [],
       })
@@ -1098,6 +993,7 @@ export default function MyLeadDetailPage() {
     setProgressForm({
       method: '',
       eventTime: toDatetimeLocalValue(new Date(SERVER_NOW)),
+      followers: getDefaultFollowers(currentUser?.name || lead.owner || ''),
       remark: '',
       attachments: [],
     })
@@ -1109,11 +1005,12 @@ export default function MyLeadDetailPage() {
       phone: leadForm.phone.trim(),
       wechatId: leadForm.wechatId.trim(),
       company: leadForm.company.trim() || '未填写公司',
-      status: leadForm.status,
+      isClosed: leadForm.isClosed,
       acquisitionChannel: leadForm.acquisitionChannel,
       trafficPlatform: leadForm.trafficPlatform,
       acquisitionAccount: leadForm.acquisitionAccount.trim(),
-      closeReason: leadForm.status === 'closed' ? (leadForm.closeReason.trim() || `当前${itemLabel}已关闭跟进。`) : '',
+      closeReason: leadForm.isClosed ? (leadForm.closeReason.trim() || `当前${itemLabel}已关闭跟进。`) : '',
+      closedAt: leadForm.isClosed ? (lead.closedAt || new Date(SERVER_NOW).toISOString()) : '',
     })
     setEditingLeadOpen(false)
     setEditingLeadDirty(false)
@@ -1127,7 +1024,7 @@ export default function MyLeadDetailPage() {
 
     const nextRecord = buildManualRecord(
       progressForm,
-      currentUser?.name ?? '当前用户',
+      progressForm.followers.join('、'),
       editingRecord ?? undefined,
     )
 
@@ -1205,6 +1102,564 @@ function InsightItem({ label, value }: { label: string, value: string }) {
   )
 }
 
+type SelectOptionItem = { value: string, label: string, disabled?: boolean }
+
+function CustomSelect({
+  value,
+  placeholder,
+  options,
+  onChange,
+  disabled = false,
+}: {
+  value: string
+  placeholder: string
+  options: SelectOptionItem[]
+  onChange: (value: string) => void
+  disabled?: boolean
+}) {
+  const [open, setOpen] = useState(false)
+  const rootRef = useRef<HTMLDivElement | null>(null)
+  const selected = options.find((item) => item.value === value) ?? null
+  const displayedText = selected?.label ?? placeholder
+  const showPlaceholder = !selected || selected.value === ''
+
+  useEffect(() => {
+    if (!open) {
+      return undefined
+    }
+
+    const handlePointerDown = (event: PointerEvent) => {
+      const root = rootRef.current
+      if (!root) {
+        return
+      }
+      if (event.target instanceof Node && !root.contains(event.target)) {
+        setOpen(false)
+      }
+    }
+
+    window.addEventListener('pointerdown', handlePointerDown)
+    return () => window.removeEventListener('pointerdown', handlePointerDown)
+  }, [open])
+
+  return (
+    <div ref={rootRef} className={`ds-select ${disabled ? 'is-disabled' : ''}`.trim()}>
+      <button
+        type="button"
+        className="ds-select-trigger"
+        disabled={disabled}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        onClick={() => setOpen((prev) => !prev)}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape' && open) {
+            event.stopPropagation()
+            setOpen(false)
+          }
+        }}
+      >
+        <span className={`ds-select-value ${showPlaceholder ? 'is-placeholder' : ''}`.trim()}>{displayedText}</span>
+        <ChevronDown size={16} className={`ds-select-caret ${open ? 'is-open' : ''}`.trim()} />
+      </button>
+      {open && (
+        <div className="ds-select-panel" role="listbox" aria-label={placeholder}>
+          {options.map((option, index) => {
+            const selectedOption = option.value === value
+            return (
+              <button
+                key={`${option.value}-${index}`}
+                type="button"
+                role="option"
+                aria-selected={selectedOption}
+                className={`ds-select-option ${selectedOption ? 'is-selected' : ''}`.trim()}
+                disabled={disabled || option.disabled}
+                onClick={() => {
+                  onChange(option.value)
+                  setOpen(false)
+                }}
+              >
+                <span>{option.label}</span>
+              </button>
+            )
+          })}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function CustomMultiSelect({
+  value,
+  placeholder,
+  options,
+  onChange,
+  disabled = false,
+}: {
+  value: string[]
+  placeholder: string
+  options: string[]
+  onChange: (value: string[]) => void
+  disabled?: boolean
+}) {
+  const [open, setOpen] = useState(false)
+  const [query, setQuery] = useState('')
+  const rootRef = useRef<HTMLDivElement | null>(null)
+  const triggerRef = useRef<HTMLButtonElement | null>(null)
+  const panelRef = useRef<HTMLDivElement | null>(null)
+  const [portalHost, setPortalHost] = useState<HTMLElement | null>(null)
+  const [panelStyle, setPanelStyle] = useState<{ top: number, left: number }>({ top: 0, left: 0 })
+
+  const displayedText = useMemo(() => {
+    if (value.length === 0) {
+      return placeholder
+    }
+    if (value.length <= 2) {
+      return value.join('、')
+    }
+    return `${value.slice(0, 2).join('、')} 等${value.length}人`
+  }, [placeholder, value])
+
+  const showPlaceholder = value.length === 0
+
+  const filteredOptions = useMemo(() => {
+    const normalized = query.trim()
+    if (!normalized) {
+      return options
+    }
+    return options.filter((item) => item.includes(normalized))
+  }, [options, query])
+
+  useEffect(() => {
+    const root = rootRef.current
+    if (!root) {
+      setPortalHost(null)
+      return
+    }
+    setPortalHost(root.closest('.dialog-overlay') as HTMLElement | null)
+  }, [])
+
+  useEffect(() => {
+    if (!open) {
+      return undefined
+    }
+
+    const handlePointerDown = (event: PointerEvent) => {
+      const root = rootRef.current
+      const panel = panelRef.current
+      if (!root) {
+        return
+      }
+      if (event.target instanceof Node && !root.contains(event.target) && (!panel || !panel.contains(event.target))) {
+        setOpen(false)
+      }
+    }
+
+    window.addEventListener('pointerdown', handlePointerDown)
+    return () => window.removeEventListener('pointerdown', handlePointerDown)
+  }, [open])
+
+  useEffect(() => {
+    if (!open) {
+      return undefined
+    }
+
+    const updatePanelPosition = () => {
+      const trigger = triggerRef.current
+      const panel = panelRef.current
+      if (!trigger || !panel) {
+        return
+      }
+
+      const triggerRect = trigger.getBoundingClientRect()
+      const panelRect = panel.getBoundingClientRect()
+      const viewportWidth = window.innerWidth
+      const viewportHeight = window.innerHeight
+      const gap = 8
+      const horizontalPadding = 16
+      const verticalPadding = 16
+
+      let left = triggerRect.left
+      if (left + panelRect.width > viewportWidth - horizontalPadding) {
+        left = viewportWidth - horizontalPadding - panelRect.width
+      }
+      left = Math.max(horizontalPadding, left)
+
+      let top = triggerRect.bottom + gap
+      if (top + panelRect.height > viewportHeight - verticalPadding) {
+        const aboveTop = triggerRect.top - gap - panelRect.height
+        top = aboveTop >= verticalPadding ? aboveTop : Math.max(verticalPadding, viewportHeight - verticalPadding - panelRect.height)
+      }
+
+      setPanelStyle({ top, left })
+    }
+
+    const rafId = window.requestAnimationFrame(updatePanelPosition)
+    window.addEventListener('resize', updatePanelPosition)
+    window.addEventListener('scroll', updatePanelPosition, true)
+    return () => {
+      window.cancelAnimationFrame(rafId)
+      window.removeEventListener('resize', updatePanelPosition)
+      window.removeEventListener('scroll', updatePanelPosition, true)
+    }
+  }, [open, query, value.length])
+
+  return (
+    <div ref={rootRef} className={`ds-mselect ${disabled ? 'is-disabled' : ''}`.trim()}>
+      <button
+        ref={triggerRef}
+        type="button"
+        className="ds-select-trigger ds-mselect-trigger"
+        disabled={disabled}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        onClick={() => {
+          setOpen((prev) => {
+            const next = !prev
+            if (!next) {
+              setQuery('')
+            }
+            return next
+          })
+        }}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape' && open) {
+            event.stopPropagation()
+            setOpen(false)
+            setQuery('')
+          }
+        }}
+      >
+        <span className={`ds-select-value ${showPlaceholder ? 'is-placeholder' : ''}`.trim()}>{displayedText}</span>
+        <ChevronDown size={16} className={`ds-select-caret ${open ? 'is-open' : ''}`.trim()} />
+      </button>
+      {open && portalHost && createPortal((
+        <div ref={panelRef} className="ds-select-panel ds-mselect-panel" role="listbox" aria-label={placeholder} style={{ top: `${panelStyle.top}px`, left: `${panelStyle.left}px` }}>
+          <input
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            className="ds-mselect-search"
+            placeholder="搜索跟进人"
+          />
+          <div className="ds-mselect-list">
+            {filteredOptions.map((person) => {
+              const selected = value.includes(person)
+              const initials = person.slice(0, 1)
+              return (
+                <button
+                  key={person}
+                  type="button"
+                  role="option"
+                  aria-selected={selected}
+                  className={`ds-mselect-option ${selected ? 'is-selected' : ''}`.trim()}
+                  onClick={() => {
+                    const next = selected ? value.filter((item) => item !== person) : [...value, person]
+                    onChange(next)
+                  }}
+                >
+                  <span className="ds-mselect-avatar" aria-hidden="true">{initials}</span>
+                  <span className="ds-mselect-name">{person}</span>
+                  <span className="ds-mselect-check" aria-hidden="true" />
+                </button>
+              )
+            })}
+          </div>
+          <div className="ds-mselect-actions">
+            <button type="button" className="secondary-btn mini-btn" onClick={() => {
+              onChange([])
+              setOpen(false)
+              setQuery('')
+            }}>清空</button>
+            <button type="button" className="primary-btn mini-btn" onClick={() => {
+              setOpen(false)
+              setQuery('')
+            }}>完成</button>
+          </div>
+        </div>
+      ), portalHost)}
+    </div>
+  )
+}
+
+function CustomDateTimeInput({
+  value,
+  placeholder,
+  onChange,
+  disabled = false,
+}: {
+  value: string
+  placeholder: string
+  onChange: (value: string) => void
+  disabled?: boolean
+}) {
+  const [open, setOpen] = useState(false)
+  const [draftDate, setDraftDate] = useState('')
+  const [draftTime, setDraftTime] = useState('')
+  const [viewMonth, setViewMonth] = useState(() => getMonthStart(new Date(SERVER_NOW)))
+  const rootRef = useRef<HTMLDivElement | null>(null)
+  const triggerRef = useRef<HTMLButtonElement | null>(null)
+  const panelRef = useRef<HTMLDivElement | null>(null)
+  const [portalHost, setPortalHost] = useState<HTMLElement | null>(null)
+  const [panelStyle, setPanelStyle] = useState<{ top: number, left: number }>({ top: 0, left: 0 })
+
+  const displayedText = value ? formatDisplayDateTime(value) : placeholder
+  const showPlaceholder = !value
+  const selectedDate = draftDate ? parseDateOnly(draftDate) : null
+  const calendarDays = useMemo(() => buildCalendarDays(viewMonth), [viewMonth])
+  const hourOptions = useMemo(() => Array.from({ length: 24 }, (_, index) => `${index}`.padStart(2, '0')), [])
+  const minuteOptions = useMemo(() => Array.from({ length: 12 }, (_, index) => `${index * 5}`.padStart(2, '0')), [])
+  const selectedHour = draftTime.slice(0, 2)
+  const selectedMinute = draftTime.slice(3, 5)
+
+  useEffect(() => {
+    if (!open) {
+      return undefined
+    }
+
+    const handlePointerDown = (event: PointerEvent) => {
+      const root = rootRef.current
+      if (!root) {
+        return
+      }
+      const panel = panelRef.current
+      if (event.target instanceof Node && !root.contains(event.target) && (!panel || !panel.contains(event.target))) {
+        setOpen(false)
+      }
+    }
+
+    window.addEventListener('pointerdown', handlePointerDown)
+    return () => window.removeEventListener('pointerdown', handlePointerDown)
+  }, [open])
+
+  useEffect(() => {
+    const root = rootRef.current
+    if (!root) {
+      setPortalHost(null)
+      return
+    }
+    setPortalHost(root.closest('.dialog-overlay') as HTMLElement | null)
+  }, [])
+
+  useEffect(() => {
+    if (!open) {
+      return undefined
+    }
+
+    const updatePanelPosition = () => {
+      const trigger = triggerRef.current
+      const panel = panelRef.current
+      if (!trigger || !panel) {
+        return
+      }
+
+      const triggerRect = trigger.getBoundingClientRect()
+      const panelRect = panel.getBoundingClientRect()
+      const viewportWidth = window.innerWidth
+      const viewportHeight = window.innerHeight
+      const gap = 8
+      const horizontalPadding = 16
+      const verticalPadding = 16
+
+      let left = triggerRect.left
+      if (left + panelRect.width > viewportWidth - horizontalPadding) {
+        left = viewportWidth - horizontalPadding - panelRect.width
+      }
+      left = Math.max(horizontalPadding, left)
+
+      let top = triggerRect.bottom + gap
+      if (top + panelRect.height > viewportHeight - verticalPadding) {
+        const aboveTop = triggerRect.top - gap - panelRect.height
+        top = aboveTop >= verticalPadding ? aboveTop : Math.max(verticalPadding, viewportHeight - verticalPadding - panelRect.height)
+      }
+
+      setPanelStyle({ top, left })
+    }
+
+    const rafId = window.requestAnimationFrame(updatePanelPosition)
+    window.addEventListener('resize', updatePanelPosition)
+    window.addEventListener('scroll', updatePanelPosition, true)
+
+    return () => {
+      window.cancelAnimationFrame(rafId)
+      window.removeEventListener('resize', updatePanelPosition)
+      window.removeEventListener('scroll', updatePanelPosition, true)
+    }
+  }, [open, draftDate, draftTime, viewMonth])
+
+  const syncDraftFromValue = () => {
+    if (!value) {
+      setDraftDate('')
+      setDraftTime('')
+      setViewMonth(getMonthStart(new Date(SERVER_NOW)))
+      return
+    }
+    const [datePart, timePart = ''] = value.split('T')
+    setDraftDate(datePart)
+    setDraftTime(timePart.slice(0, 5))
+    setViewMonth(getMonthStart(parseDateOnly(datePart)))
+  }
+
+  const commitIfComplete = (nextDate: string, nextTime: string) => {
+    if (!nextDate || !nextTime) {
+      return
+    }
+    onChange(`${nextDate}T${nextTime}`)
+  }
+
+  return (
+    <div ref={rootRef} className={`ds-datetime ${disabled ? 'is-disabled' : ''}`.trim()}>
+      <button
+        ref={triggerRef}
+        type="button"
+        className="ds-select-trigger ds-datetime-trigger"
+        disabled={disabled}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={() => {
+          setOpen((prev) => {
+            const next = !prev
+            if (next) {
+              syncDraftFromValue()
+            }
+            return next
+          })
+        }}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape' && open) {
+            event.stopPropagation()
+            setOpen(false)
+          }
+        }}
+      >
+        <span className="ds-datetime-left">
+          <span className={`ds-select-value ds-datetime-value ${showPlaceholder ? 'is-placeholder' : ''}`.trim()}>{displayedText}</span>
+        </span>
+        <span className="ds-datetime-trigger-icon">
+          <Calendar size={16} className="ds-datetime-icon" />
+        </span>
+      </button>
+      {open && portalHost && createPortal((
+        <div ref={panelRef} className="ds-select-panel ds-datetime-panel" role="dialog" aria-label={placeholder} style={{ top: `${panelStyle.top}px`, left: `${panelStyle.left}px` }}>
+          <div className="ds-datetime-shell">
+            <div className="ds-calendar-panel">
+              <div className="ds-calendar-head">
+                <button type="button" className="icon-btn ghost-btn ds-calendar-nav" onClick={() => setViewMonth((prev) => addMonths(prev, -1))} aria-label="上个月">
+                  <ChevronLeft size={16} />
+                </button>
+                <strong>{formatMonthTitle(viewMonth)}</strong>
+                <button type="button" className="icon-btn ghost-btn ds-calendar-nav" onClick={() => setViewMonth((prev) => addMonths(prev, 1))} aria-label="下个月">
+                  <ChevronRight size={16} />
+                </button>
+              </div>
+              <div className="ds-calendar-weekdays">
+                {['日', '一', '二', '三', '四', '五', '六'].map((weekday) => <span key={weekday}>{weekday}</span>)}
+              </div>
+              <div className="ds-calendar-grid">
+                {calendarDays.map((day) => {
+                  const isSelected = selectedDate ? isSameDate(day.date, selectedDate) : false
+                  const isToday = isSameDate(day.date, new Date(SERVER_NOW))
+                  return (
+                    <button
+                      key={day.key}
+                      type="button"
+                      className={`ds-calendar-day ${day.inCurrentMonth ? '' : 'is-outside'} ${isSelected ? 'is-selected' : ''} ${isToday ? 'is-today' : ''}`.trim()}
+                      onClick={() => {
+                        const nextDate = formatDateOnly(day.date)
+                        setDraftDate(nextDate)
+                        setViewMonth(getMonthStart(day.date))
+                        commitIfComplete(nextDate, draftTime)
+                      }}
+                    >
+                      {day.date.getDate()}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+            <div className="ds-time-panel">
+              <div className="ds-time-column">
+                <div className="ds-time-title">小时</div>
+                <div className="ds-time-list">
+                  {hourOptions.map((hour) => (
+                    <button
+                      key={hour}
+                      type="button"
+                      className={`ds-time-chip ${selectedHour === hour ? 'is-selected' : ''}`.trim()}
+                      onClick={() => {
+                        const nextTime = `${hour}:${selectedMinute || '00'}`
+                        setDraftTime(nextTime)
+                        commitIfComplete(draftDate, nextTime)
+                      }}
+                    >
+                      {hour}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="ds-time-column">
+                <div className="ds-time-title">分钟</div>
+                <div className="ds-time-list">
+                  {minuteOptions.map((minute) => (
+                    <button
+                      key={minute}
+                      type="button"
+                      className={`ds-time-chip ${selectedMinute === minute ? 'is-selected' : ''}`.trim()}
+                      onClick={() => {
+                        const nextTime = `${selectedHour || '00'}:${minute}`
+                        setDraftTime(nextTime)
+                        commitIfComplete(draftDate, nextTime)
+                      }}
+                    >
+                      {minute}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+          <div className="ds-datetime-actions">
+            <button
+              type="button"
+              className="secondary-btn mini-btn"
+              onClick={() => {
+                const now = toDatetimeLocalValue(new Date(SERVER_NOW))
+                onChange(now)
+                setOpen(false)
+              }}
+            >
+              现在
+            </button>
+            <div className="ds-datetime-actions-right">
+              <button type="button" className="secondary-btn mini-btn" onClick={() => setOpen(false)}>关闭</button>
+              <button
+                type="button"
+                className="primary-btn mini-btn"
+                onClick={() => {
+                  if (draftDate && draftTime) {
+                    onChange(`${draftDate}T${draftTime}`)
+                  }
+                  setOpen(false)
+                }}
+              >
+                确定
+              </button>
+              <button
+                type="button"
+                className="secondary-btn mini-btn"
+                onClick={() => {
+                  onChange('')
+                  setOpen(false)
+                }}
+              >
+                清空
+              </button>
+            </div>
+          </div>
+        </div>
+      ), portalHost)}
+    </div>
+  )
+}
+
 function ReportSection({
   title,
   items,
@@ -1278,16 +1733,6 @@ function updateProgressForm<K extends keyof ProgressFormState>(
   setDirty(true)
 }
 
-function getStatusText(status: LeadItem['status']) {
-  return {
-    wechat_added: '已加微信',
-    ready_to_contact: '准备沟通',
-    following: '跟进中',
-    project_established: '已立项',
-    closed: '关闭跟进',
-  }[status]
-}
-
 function getResearchStatusText(status: LeadResearchStatus) {
   return {
     idle: '待研究',
@@ -1302,6 +1747,90 @@ function getMethodByRecord(record: FollowRecord): FollowMethod {
   if (record.title.includes('微信')) return 'wechat'
   if (record.title.includes('拜访')) return 'visit'
   return 'proposal'
+}
+
+function getDefaultFollowers(defaultName: string) {
+  return defaultName ? [defaultName] : []
+}
+
+function getFollowersFromOperator(operator: string, fallbackName: string) {
+  const normalized = operator
+    .split(/[、,，/]/)
+    .map((item) => item.trim())
+    .filter(Boolean)
+  return normalized.length > 0 ? normalized : getDefaultFollowers(fallbackName)
+}
+
+function parseDateOnly(value: string) {
+  const [year, month, day] = value.split('-').map(Number)
+  return new Date(year, (month || 1) - 1, day || 1)
+}
+
+function formatDateOnly(date: Date) {
+  const year = date.getFullYear()
+  const month = `${date.getMonth() + 1}`.padStart(2, '0')
+  const day = `${date.getDate()}`.padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
+
+function formatDisplayDateTime(value: string) {
+  const [datePart, timePart = ''] = value.split('T')
+  const [year, month, day] = datePart.split('-')
+  const time = timePart.slice(0, 5)
+  return [year, month, day].filter(Boolean).join('/') + (time ? ` ${time}` : '')
+}
+
+function getMonthStart(date: Date) {
+  return new Date(date.getFullYear(), date.getMonth(), 1)
+}
+
+function addMonths(date: Date, offset: number) {
+  return new Date(date.getFullYear(), date.getMonth() + offset, 1)
+}
+
+function formatMonthTitle(date: Date) {
+  return `${date.getFullYear()}年${date.getMonth() + 1}月`
+}
+
+function isSameDate(left: Date, right: Date) {
+  return left.getFullYear() === right.getFullYear()
+    && left.getMonth() === right.getMonth()
+    && left.getDate() === right.getDate()
+}
+
+function buildCalendarDays(viewMonth: Date) {
+  const monthStart = getMonthStart(viewMonth)
+  const gridStart = new Date(monthStart)
+  gridStart.setDate(monthStart.getDate() - monthStart.getDay())
+
+  return Array.from({ length: 42 }, (_, index) => {
+    const date = new Date(gridStart)
+    date.setDate(gridStart.getDate() + index)
+    return {
+      key: `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`,
+      date,
+      inCurrentMonth: date.getMonth() === viewMonth.getMonth(),
+    }
+  })
+}
+
+function getChatSpeakerRole(speaker: string, lead: LeadItem, currentUserName: string | null) {
+  const normalizedSpeaker = speaker.trim()
+  const internalNames = new Set<string>([
+    lead.owner,
+    currentUserName ?? '',
+  ].filter(Boolean) as string[])
+
+  if (internalNames.has(normalizedSpeaker)) {
+    return 'internal' as const
+  }
+
+  const company = (lead.company || '').trim()
+  if (company && normalizedSpeaker.includes(company)) {
+    return 'customer' as const
+  }
+
+  return 'customer' as const
 }
 
 function buildManualRecord(form: ProgressFormState, operator: string, previous?: FollowRecord): FollowRecord {
@@ -1351,7 +1880,8 @@ function buildSystemSyncRecord(lead: LeadItem, syncedAt: string): FollowRecord {
       {
         id: `sync-raw-${Date.now()}`,
         time: syncedAt,
-        speaker: '系统',
+        speaker: lead.owner || '祥承',
+        speakerRole: 'internal',
         content: '已同步最近一轮企微会话记录。',
       },
     ],
@@ -1390,13 +1920,4 @@ function toDatetimeLocalValue(date: Date) {
   const hour = `${date.getHours()}`.padStart(2, '0')
   const minute = `${date.getMinutes()}`.padStart(2, '0')
   return `${year}-${month}-${day}T${hour}:${minute}`
-}
-
-function formatMessageTime(value: string) {
-  const date = new Date(value)
-  const month = `${date.getMonth() + 1}`.padStart(2, '0')
-  const day = `${date.getDate()}`.padStart(2, '0')
-  const hour = `${date.getHours()}`.padStart(2, '0')
-  const minute = `${date.getMinutes()}`.padStart(2, '0')
-  return `${month}-${day} ${hour}:${minute}`
 }

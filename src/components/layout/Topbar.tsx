@@ -10,6 +10,7 @@ import {
   MARKETING_PUBLIC_LEADS_ROUTE,
   OPPORTUNITY_APPLICATIONS_ROUTE,
   OPPORTUNITY_CONVERSION_ROUTE,
+  OPPORTUNITY_LIST_ROUTE,
   OPPORTUNITY_MY_ROUTE,
   ORDER_INVENTORY_FCST_FORECAST_ROUTE,
   ORDER_INVENTORY_FCST_ROUTE,
@@ -45,6 +46,7 @@ export function Topbar({ currentUser, onLogout, onComingSoon }: TopbarProps) {
   const isMarketingMyCustomerPage = location.pathname.startsWith(MARKETING_MY_CUSTOMERS_ROUTE)
   const isMarketingCustomerApplicationsPage = location.pathname.startsWith(MARKETING_CUSTOMER_APPLICATIONS_ROUTE)
   const isOpportunityApplicationsPage = location.pathname.startsWith(OPPORTUNITY_APPLICATIONS_ROUTE)
+  const isOpportunityListPage = location.pathname.startsWith(OPPORTUNITY_LIST_ROUTE)
   const isProjectPage = location.pathname.startsWith(PROJECT_LIST_ROUTE)
   const isProjectDetailPage = location.pathname.startsWith(`${PROJECT_LIST_ROUTE}/detail/`)
   const isDetailPage = location.pathname.startsWith(`${OPPORTUNITY_MY_ROUTE}/detail/`)
@@ -58,12 +60,12 @@ export function Topbar({ currentUser, onLogout, onComingSoon }: TopbarProps) {
     ? ['订单库存管理', '库存查询']
     : ['订单库存管理', 'FCST 管理', isFcstForecastPage ? '销售计划预测' : '销售计划', ...(isFcstDetailPage ? ['销售计划详情'] : [])]
   const projectBreadcrumbItems = ['项目管理', '项目列表', ...(isProjectDetailPage ? ['项目详情'] : [])]
-  const marketingCustomerBreadcrumbItems = ['营销获客', '客户管理', isMarketingCustomerDetailPage ? '客户详情' : isMarketingCustomerListPage ? '客户公海' : isMarketingMyCustomerPage ? '我的客户' : isMarketingCustomerApplicationsPage ? '客户申请' : '客户管理']
+  const marketingCustomerBreadcrumbItems = ['营销获客', '客户管理', isMarketingCustomerDetailPage ? '客户详情' : isMarketingCustomerListPage ? '客户列表' : isMarketingMyCustomerPage ? '我的客户' : isMarketingCustomerApplicationsPage ? '客户申请' : '客户管理']
   const marketingLeadBreadcrumbItems = ['营销获客', '线索管理', isMarketingLeadDetailPage ? '线索详情' : isMarketingMyLeadPage ? '我的线索' : isMarketingPublicLeadPage ? '线索公海' : isMarketingLeadApplicationsPage ? '线索申请' : '线索管理']
   const productMatrixBreadcrumbItems = isProductSolutionsPage
     ? ['产品矩阵', '解决方案', ...(isProductSolutionDetailPage ? ['解决方案详情'] : [])]
     : ['产品矩阵', '产品列表', ...(isProductMatrixDetailPage ? ['产品详情'] : [])]
-  const opportunityBreadcrumbItems = ['商机管理', isOpportunityApplicationsPage ? '商机申请' : '我的商机', ...(isDetailPage ? ['商机详情'] : [])]
+  const opportunityBreadcrumbItems = ['商机管理', isOpportunityApplicationsPage ? '商机申请' : isOpportunityListPage ? '商机列表' : '我的商机', ...(isDetailPage ? ['商机详情'] : [])]
 
   return (
     <header className="topbar">

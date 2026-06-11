@@ -96,9 +96,10 @@ export function buildInventoryRows(opportunities: OpportunityItem[]) {
   })
 }
 
-export function buildCustomerOptions(leads: LeadItem[]) {
+export function buildCustomerOptions(leads: LeadItem[], customerLeadIds: number[]) {
+  const customerIdSet = new Set(customerLeadIds)
   return leads
-    .filter((item) => item.customerBelongStatus === 'assigned' || item.customerBelongStatus === 'unassigned')
+    .filter((item) => customerIdSet.has(item.id))
     .map((item) => ({ id: item.id, label: item.company || item.name || `客户${item.id}` }))
 }
 

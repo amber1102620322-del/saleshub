@@ -1,6 +1,5 @@
 export type UserRole = '销售顾问' | '销售主管' | '超级管理员'
 
-export type FollowStatus = 'wechat_added' | 'ready_to_contact' | 'following' | 'project_established' | 'closed'
 export type LeadLevel = 'S' | 'A' | 'B' | 'C' | 'D'
 export type LeadResearchStatus = 'idle' | 'researching' | 'completed' | 'failed'
 export type LeadNurtureStatus = 'enabled' | 'disabled'
@@ -18,6 +17,7 @@ export type SortOrder = 'asc' | 'desc'
 export type QuickRangeKey = 'today' | 'yesterday' | '7d' | '30d' | 'month' | 'lastMonth'
 export type FollowRecordSource = 'system' | 'manual'
 export type FollowRecordType = 'text_sync' | 'voice_sync' | 'upload_chat' | 'note'
+export type FollowRecordSpeakerRole = 'customer' | 'internal'
 
 export interface CurrentUser {
   name: string
@@ -140,9 +140,8 @@ export interface LeadItem {
   customerBelongStatus?: CustomerBelongStatus
   customerPendingApplicantName?: string
   customerImportedFollowRecordIds?: string[]
-  sharedUsers: string[]
   level?: LeadLevel
-  status: FollowStatus
+  isClosed: boolean
   createdAt: string
   updatedAt: string
   firstContactDate: string
@@ -174,6 +173,7 @@ export interface FollowRecordRawEntry {
   id: string
   time: string
   speaker: string
+  speakerRole?: FollowRecordSpeakerRole
   content: string
 }
 
@@ -269,6 +269,7 @@ export interface OpportunityItem {
   solutionName?: string
   productName: string
   stage: OpportunityStage
+  businessProgress: string
   expectedAmount: number
   expectedDealDate: string
   status: OpportunityStatus

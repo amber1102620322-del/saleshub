@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Plus, RefreshCw } from 'lucide-react'
+import { Plus } from 'lucide-react'
+import { ListHeaderBar } from '@/components/common/ListHeaderBar'
+import { ListTableFooter } from '@/components/common/ListTableFooter'
 import { useNavigate } from 'react-router-dom'
 import { Dialog } from '@/components/common/Dialog'
 import { getSolutionDetailRoute } from '@/constants/routes'
@@ -24,6 +26,8 @@ const emptyForm: SolutionFormState = {
   description: '',
 }
 
+const DEFAULT_PAGE_SIZE = 10
+
 export default function ProductSolutionsPage() {
   const navigate = useNavigate()
   const currentUser = useAppStore((state) => state.currentUser)
@@ -34,6 +38,9 @@ export default function ProductSolutionsPage() {
   const [selectedIds, setSelectedIds] = useState<string[]>([])
   const [dialogOpen, setDialogOpen] = useState(false)
   const [formState, setFormState] = useState<SolutionFormState>(emptyForm)
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)
+  const [pageJumpValue, setPageJumpValue] = useState('')
 
   useEffect(() => {
     document.title = '解决方案 - AI营销管理平台'
@@ -49,8 +56,18 @@ export default function ProductSolutionsPage() {
     ].join('').includes(keyword.trim())),
     [keyword, productOptions, solutions],
   )
+  const totalPages = Math.max(1, Math.ceil(rows.length / pageSize))
+  const safePage = Math.min(page, totalPages)
+  const startIndex = (safePage - 1) * pageSize
+  const currentPageRows = rows.slice(startIndex, startIndex + pageSize)
 
-  const allSelected = rows.length > 0 && rows.every((item) => selectedIds.includes(item.id))
+  useEffect(() => {
+    if (page > totalPages) {
+      setPage(totalPages)
+    }
+  }, [page, totalPages])
+
+  const allSelected = currentPageRows.length > 0 && currentPageRows.every((item) => selectedIds.includes(item.id))
   const formInvalid = !formState.name.trim()
     || !formState.description.trim()
     || formState.productIds.length === 0
@@ -63,10 +80,13 @@ export default function ProductSolutionsPage() {
   const handleReset = () => {
     setKeyword('')
     setSelectedIds([])
+    setPage(1)
   }
 
   const handleCheckAll = (checked: boolean) => {
-    setSelectedIds(checked ? rows.map((item) => item.id) : [])
+    setSelectedIds((prev) => checked
+      ? [...new Set([...prev, ...currentPageRows.map((item) => item.id)])]
+      : prev.filter((item) => !currentPageRows.some((row) => row.id === item)))
   }
 
   const handleCheckItem = (solutionId: string, checked: boolean) => {
@@ -116,43 +136,30 @@ export default function ProductSolutionsPage() {
     pushToast('success', '解决方案已新增。')
   }
 
+  const handlePageJump = (value: number) => {
+    if (!value || value < 1 || value > totalPages) {
+      pushToast('warning', `请输入 1 到 ${totalPages} 之间的页码。`)
+      return
+    }
+    setPage(value)
+  }
+
   return (
     <>
       <div className="lead-page product-matrix-page">
+        <ListHeaderBar
+          title="解决方案"
+          count={rows.length}
+          keyword={keyword}
+          onKeywordChange={setKeyword}
+          searchPlaceholder="搜索解决方案名称/应用场景/备注"
+          onReset={handleReset}
+          actions={[
+            { key: 'create', label: '新增解决方案', icon: <Plus size={16} />, onClick: openCreateDialog, variant: 'primary' },
+          ]}
+        />
+
         <section className="table-card">
-          <div className="table-card-header public-lead-table-header">
-            <div className="title-row public-lead-title-row">
-              <div className="public-lead-title-main">
-                <h2>解决方案</h2>
-                <span className="count-tag">共 {rows.length} 条</span>
-              </div>
-              <div className="toolbar-actions toolbar-actions-right public-lead-header-actions">
-                <button type="button" className="primary-btn toolbar-solid-btn" onClick={openCreateDialog}>
-                  <Plus size={16} />
-                  <span>新增解决方案</span>
-                </button>
-              </div>
-            </div>
-            <div className="toolbar-filters public-lead-filters-inline product-filter-grid">
-              <label className="search-box product-filter-field search-box-field">
-                <span>关键词搜索</span>
-                <div className="search-box-input-wrap">
-                  <input value={keyword} onChange={(event) => setKeyword(event.target.value)} placeholder="搜索解决方案名称/应用场景/备注" />
-                </div>
-              </label>
-
-              <button
-                type="button"
-                className="icon-btn"
-                onClick={handleReset}
-                aria-label="一键重置"
-                title="一键重置"
-              >
-                <RefreshCw size={16} />
-              </button>
-            </div>
-          </div>
-
           <div className="table-scroll">
             <table className="lead-table product-table">
               <thead>
@@ -179,7 +186,7 @@ export default function ProductSolutionsPage() {
                   </tr>
                 )}
 
-                {rows.map((solution) => (
+                {currentPageRows.map((solution) => (
                   <tr key={solution.id}>
                     <td className="checkbox-col">
                       <input
@@ -204,6 +211,19 @@ export default function ProductSolutionsPage() {
               </tbody>
             </table>
           </div>
+          <ListTableFooter
+            pageSize={pageSize}
+            onPageSizeChange={(nextPageSize) => {
+              setPageSize(nextPageSize)
+              setPage(1)
+            }}
+            currentPage={safePage}
+            totalPages={totalPages}
+            onPageChange={setPage}
+            pageJumpValue={pageJumpValue}
+            onPageJumpValueChange={setPageJumpValue}
+            onPageJump={handlePageJump}
+          />
         </section>
       </div>
 

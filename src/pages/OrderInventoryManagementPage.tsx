@@ -22,6 +22,7 @@ export default function OrderInventoryManagementPage({ mode = 'fcst' }: { mode?:
   const navigate = useNavigate()
   const currentUser = useAppStore((state) => state.currentUser)
   const leads = useAppStore((state) => state.leads)
+  const customerLeadIds = useAppStore((state) => state.customerLeadIds)
   const projects = useAppStore((state) => state.projects)
   const opportunities = useAppStore((state) => state.opportunities)
   const pushToast = useAppStore((state) => state.pushToast)
@@ -65,7 +66,7 @@ export default function OrderInventoryManagementPage({ mode = 'fcst' }: { mode?:
     return () => document.removeEventListener('mousedown', handleClickOutside)
   }, [])
 
-  const customerOptions = useMemo(() => buildCustomerOptions(leads), [leads])
+  const customerOptions = useMemo(() => buildCustomerOptions(leads, customerLeadIds), [customerLeadIds, leads])
   const projectOptions = useMemo(() => buildProjectOptions(projects), [projects])
   const materialOptions = useMemo(() => buildMaterialOptions(opportunities), [opportunities])
 

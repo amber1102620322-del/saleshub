@@ -11,6 +11,7 @@ import {
   MARKETING_PUBLIC_LEADS_ROUTE,
   OPPORTUNITY_APPLICATIONS_ROUTE,
   OPPORTUNITY_CONVERSION_ROUTE,
+  OPPORTUNITY_LIST_ROUTE,
   OPPORTUNITY_MY_ROUTE,
   OPPORTUNITY_PUBLIC_ROUTE,
   ORDER_INVENTORY_FCST_FORECAST_ROUTE,
@@ -44,6 +45,7 @@ import MyCustomersPage from '@/pages/MyCustomersPage'
 import OpportunityApplicationsPage from './pages/OpportunityApplicationsPage'
 import MyOpportunitiesPage from '@/pages/MyOpportunitiesPage'
 import OpportunityDetailPage from '@/pages/OpportunityDetailPage'
+import OpportunityListPage from '@/pages/OpportunityListPage'
 import ProjectDetailPage from '@/pages/ProjectDetailPage'
 import ProjectListPage from '@/pages/ProjectListPage'
 import { useAppStore } from '@/store/useAppStore'
@@ -85,6 +87,7 @@ export default function App() {
         <Route path={MARKETING_CUSTOMER_APPLICATIONS_ROUTE} element={<ProtectedRoute><AppLayout><CustomerApplicationsPage /></AppLayout></ProtectedRoute>} />
         <Route path="/marketing/customer-management/detail/:customerId" element={<ProtectedRoute><AppLayout><CustomerDetailPage /></AppLayout></ProtectedRoute>} />
         <Route path={OPPORTUNITY_PUBLIC_ROUTE} element={<Navigate to={OPPORTUNITY_MY_ROUTE} replace />} />
+        <Route path={OPPORTUNITY_LIST_ROUTE} element={<ProtectedRoute><AppLayout><OpportunityListPage /></AppLayout></ProtectedRoute>} />
         <Route path={OPPORTUNITY_MY_ROUTE} element={<ProtectedRoute><AppLayout><MyOpportunitiesPage /></AppLayout></ProtectedRoute>} />
         <Route path={OPPORTUNITY_APPLICATIONS_ROUTE} element={<ProtectedRoute><AppLayout><OpportunityApplicationsPage /></AppLayout></ProtectedRoute>} />
         <Route path={`${OPPORTUNITY_MY_ROUTE}/detail/:opportunityId`} element={<ProtectedRoute><AppLayout><OpportunityDetailPage /></AppLayout></ProtectedRoute>} />

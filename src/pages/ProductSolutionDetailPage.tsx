@@ -1,16 +1,17 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ArrowLeft, Pencil } from 'lucide-react'
 import { useNavigate, useParams } from 'react-router-dom'
+import { DetailChangeRecords } from '@/components/common/DetailChangeRecords'
 import { Dialog } from '@/components/common/Dialog'
 import { PRODUCT_SOLUTIONS_ROUTE } from '@/constants/routes'
 import {
   getAllProductOptions,
-  getSolutionProducts,
   persistProductSolutions,
   readStoredProductSolutions,
   type ProductSolutionRecord,
 } from '@/data/productSolutions'
 import { useAppStore } from '@/store/useAppStore'
+import { SERVER_NOW, formatServerTimestamp } from '@/utils/date'
 
 interface SolutionFormState {
   name: string
@@ -30,9 +31,7 @@ function createEditForm(solution: ProductSolutionRecord): SolutionFormState {
 
 function formatDateTimeText(value: string) {
   if (!value) return '未填写'
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return value
-  return date.toLocaleString('zh-CN', { hour12: false })
+  return formatServerTimestamp(value, SERVER_NOW)
 }
 
 export default function ProductSolutionDetailPage() {
@@ -72,7 +71,6 @@ export default function ProductSolutionDetailPage() {
     )
   }
 
-  const relatedProducts = getSolutionProducts(solution, productOptions)
   const formInvalid = !editForm.name.trim()
     || !editForm.description.trim()
     || editForm.productIds.length === 0
@@ -197,59 +195,25 @@ export default function ProductSolutionDetailPage() {
                   ))}
                 </div>
               ) : (
-                <div className="product-change-list">
-                  {solution.changeLogs.map((item) => (
-                    <article key={item.id} className="product-change-item">
-                      <div className="product-change-grid">
-                        <div className="product-change-field">
-                          <span>创建人</span>
-                          <strong>{item.createdBy}</strong>
-                        </div>
-                        <div className="product-change-field">
-                          <span>创建时间</span>
-                          <strong>{formatDateTimeText(item.createdAt)}</strong>
-                        </div>
-                        <div className="product-change-field">
-                          <span>变更人</span>
-                          <strong>{item.changedBy}</strong>
-                        </div>
-                        <div className="product-change-field">
-                          <span>变更时间</span>
-                          <strong>{formatDateTimeText(item.changedAt)}</strong>
-                        </div>
-                        <div className="product-change-field product-change-field-full">
-                          <span>变更内容</span>
-                          <strong>{item.content}</strong>
-                        </div>
-                      </div>
-                    </article>
-                  ))}
-                </div>
+                <DetailChangeRecords
+                  embedded
+                  records={solution.changeLogs.map((item) => ({
+                    id: item.id,
+                    source: item.changedBy.includes('系统') ? 'system' : 'manual',
+                    title: item.changedBy,
+                    time: formatDateTimeText(item.changedAt),
+                    content: item.content,
+                    meta: [
+                      { label: '创建人', value: item.createdBy },
+                      { label: '创建时间', value: formatDateTimeText(item.createdAt) },
+                      { label: '变更人', value: item.changedBy },
+                      { label: '变更时间', value: formatDateTimeText(item.changedAt) },
+                    ],
+                  }))}
+                />
               )}
             </section>
 
-            <section className="table-card product-detail-card">
-              <div className="table-card-header">
-                <div className="title-row">
-                  <h2>包含产品</h2>
-                </div>
-              </div>
-              <div className="solution-product-list">
-                {relatedProducts.map((item) => (
-                  <article key={item.id} className="solution-product-item">
-                    <div className="solution-product-main">
-                      <strong>{item.moduleName}</strong>
-                      <span>{item.id}</span>
-                    </div>
-                    <div className="solution-product-meta">
-                      <span>产品线：{item.productLine}</span>
-                      <span>产品形态：{item.formFactor}</span>
-                      <span>产品负责人：{item.versions[0]?.owner || '未填写'}</span>
-                    </div>
-                  </article>
-                ))}
-              </div>
-            </section>
           </div>
         </div>
       </div>

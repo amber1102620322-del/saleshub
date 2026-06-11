@@ -8,6 +8,7 @@ export const MARKETING_MY_CUSTOMERS_ROUTE = '/marketing/customer-management/my-c
 export const MARKETING_CUSTOMER_APPLICATIONS_ROUTE = '/marketing/customer-management/applications'
 export const OPPORTUNITY_CONVERSION_ROUTE = '/opportunity-conversion'
 export const OPPORTUNITY_PUBLIC_ROUTE = '/opportunity-management/public-opportunities'
+export const OPPORTUNITY_LIST_ROUTE = '/opportunity-management/opportunity-list'
 export const OPPORTUNITY_MY_ROUTE = '/opportunity-management/my-opportunities'
 export const OPPORTUNITY_APPLICATIONS_ROUTE = '/opportunity-management/applications'
 export const PROJECT_LIST_ROUTE = '/project-management/project-list'
